@@ -32,7 +32,8 @@
 
 @font-face {
   font-family: "ghanachoco";
-  src: url("https://fastly.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@1.0/ghanachoco.woff") format("woff");
+  src: url("https://fastly.jsdelivr.net/gh/projectnoonnu/noonfonts_20-04@1.0/ghanachoco.woff")
+    format("woff");
   font-weight: normal;
   font-style: normal;
 }
@@ -43,6 +44,7 @@ body {
 
 html {
   scrollbar-gutter: stable; /* ← 스크롤바 생겨도 레이아웃 안 흔들림 */
+  scroll-behavior: smooth;
 }
 
 :root {
@@ -134,7 +136,9 @@ html {
 
 @layer utilities {
   .text-glow {
-    text-shadow: 4px 4px 6px rgba(255, 255, 255, 0.35), 4px 4px 16px rgb(100, 108, 252);
+    text-shadow:
+      4px 4px 6px rgba(255, 255, 255, 0.35),
+      4px 4px 16px rgb(100, 108, 252);
   }
 }
 

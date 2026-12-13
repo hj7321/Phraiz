@@ -26,7 +26,7 @@ const GUIDE_TABS = [
   },
   {
     id: "pdf",
-    label: "Gemini PDF 요약",
+    label: "Gemini 내용 요약",
     title: "표·수식·2단 논문을 깨짐 없이 요약",
     steps: [
       "최대 20MB PDF를 점선 영역에 드래그하거나 클릭해 첨부하세요.",

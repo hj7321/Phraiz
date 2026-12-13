@@ -1,6 +1,6 @@
 # Phraiz v2.0 — Multi-LLM Academic Writing Workspace
 
-> **논문 PDF 요약부터 5단계 문체 교정(Diff), DOI 검증 인용까지 하나의 캔버스에서 완성하는 멀티 LLM 기반 학술 글쓰기 플랫폼**
+> **논문 내용 요약부터 5단계 문체 교정(Diff), DOI 검증 인용까지 하나의 캔버스에서 완성하는 멀티 LLM 기반 학술 글쓰기 플랫폼**
 
 기존 팀 프로젝트([SSU-IT-Contest/FE](https://github.com/SSU-IT-Contest/FE), [SSU-IT-Contest/BE](https://github.com/SSU-IT-Contest/BE))를 1인 개발로 전면 고도화하여, 단일 OpenAI 동기 호출 구조에서 **기능별 멀티 LLM 라우팅·실시간 SSE 스트리밍·통합 워크스페이스·과금 가드·비용 관측성**을 갖춘 실무형 AI 서비스로 리빌드했습니다.
 
@@ -12,7 +12,7 @@
 | :--------------- | :-------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------- |
 | **LLM 아키텍처** | 단일 OpenAI 모델 동기 호출 (긴 대기 시간, 비용 비효율)          | **LiteLLM Proxy 게이트웨이 + SSE 실시간 스트리밍**, 장애 시 경량 모델 자동 폴백                                                  |
 | **패러프레이징** | 프롬프트 의존형 0~100 슬라이더, 결과 단순 출력                  | **Claude Sonnet/Haiku 5.5 분기**, **5단계 정밀 강도 + Few-shot**, LCS 기반 **어절 단위 Diff & 변경률(%)**                        |
-| **PDF 요약**     | `Apache PDFBox` 텍스트 추출 (2단 논문·표·수식 붕괴)             | **Gemini 2.5 Flash 네이티브 PDF 바이너리 입력**(최대 20MB), 마크다운 표 렌더링 뷰어 & 드래그 앤 드롭                             |
+| **내용 요약**    | `Apache PDFBox` 텍스트 추출 (2단 논문·표·수식 붕괴)             | **Gemini 2.5 Flash 네이티브 PDF 바이너리 입력**(최대 20MB), 마크다운 표 렌더링 뷰어 & 드래그 앤 드롭                             |
 | **인용 생성**    | Zotero·국내 파서 단독 의존 (비정형 웹 취약)                     | **3단계 하이브리드 파이프라인** (1차 Zotero 무료 → 2차 **Crossref DOI 공식 검증** → 3차 경량 LLM JSON 폴백) + 5종 형식 즉시 전환 |
 | **DB 도메인**    | 기능별 3중 복제 스키마 (`Folder–History–Content` × 3 = 9테이블) | **`workspace_folders` + `workspace_items` 2테이블 통합**, 접이식 히스토리 서랍에서 유형별 상태 완전 복원                         |
 | **과금·관측성**  | 구독 결제만 존재, 토큰 원가 제어 및 추적 부재                   | **Redis `INCRBY` 원자적 월간 크레딧 가드**(`FREE`/`PRO` 티어 자동 라우팅) + **Langfuse 실시간 USD 원가·지연시간 추적**           |
@@ -25,7 +25,7 @@
 ```text
 [Next.js 14 App Router (3000)]
    ├─ /                 : 에디토리얼 랜딩 페이지
-   ├─ /workspace        : 3단 통합 학술 글쓰기 캔버스 (PDF 요약 · 드래그 패러프레이징 · 인용 서랍)
+   ├─ /workspace        : 3단 통합 학술 글쓰기 캔버스 (내용 요약 · 드래그 패러프레이징 · 인용 서랍)
    └─ /ai-stream-test   : 기능별 전용 페이지 (?tab=paraphrase | pdf | citation)
             │
             │  HTTP / SSE (text/event-stream)
@@ -40,7 +40,7 @@
 [LiteLLM Proxy Gateway (4000)] ──▶ [Langfuse Cloud] (토큰 · 지연시간 · USD 원가 추적)
    ├─ paraphrase-default ──▶ Anthropic Claude Sonnet 5.5 (3~5단계 학술 문체)
    ├─ paraphrase-fast    ──▶ Anthropic Claude Haiku 5.5  (FREE 티어 · 경량 교정 · 자동 폴백)
-   ├─ summary-pdf        ──▶ Google Gemini 2.5 Flash     (네이티브 멀티모달 PDF 요약)
+   ├─ summary-pdf        ──▶ Google Gemini 2.5 Flash     (네이티브 멀티모달 내용 요약)
    └─ cite-fallback      ──▶ Anthropic Claude Haiku 5.5  (비정형 웹 서지 JSON 추출)
 ```
 
@@ -124,6 +124,6 @@ python eval\run_prompt_eval.py
 
 - `docs/evolution-plan.html` — 기존 FE/BE 코드베이스 분석 및 멀티 LLM 전환 전략 리포트
 - `docs/phase1-gateway.md` — 1단계: Docker 통합 환경 · LiteLLM 게이트웨이 · SSE 스트리밍
-- `docs/phase2-features.md` — 2단계: 5단계 Diff 패러프레이징 · Gemini PDF 요약 · 하이브리드 인용
+- `docs/phase2-features.md` — 2단계: 5단계 Diff 패러프레이징 · Gemini 내용 요약 · 하이브리드 인용
 - `docs/phase3-workspace-quota.md` — 3단계: 9→2 테이블 통합 · Redis 크레딧 가드 · Langfuse 연동
 - `docs/phase4-unified-canvas.md` — 4단계: 3단 통합 글쓰기 캔버스 · 회귀 평가 스크립트

@@ -1,11 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAiStream } from "@/hooks/useAiStream";
 import { computeWordDiff } from "@/lib/wordDiff";
 import type { PlanTier } from "@/components/ai/QuotaStatusBar";
+import { saveWorkspaceHistory } from "@/lib/workspaceApi";
 
 type ParaphraseMode =
   | "standard"
@@ -22,8 +23,8 @@ interface ParaphrasePayload {
 }
 
 const MODES: { id: ParaphraseMode; label: string }[] = [
-  { id: "academic", label: "학술" },
   { id: "standard", label: "표준" },
+  { id: "academic", label: "학술적" },
   { id: "fluency", label: "유창성" },
   { id: "creative", label: "창의적" },
   { id: "experimental", label: "실험적" },
@@ -47,61 +48,118 @@ export function CenterEditorPane({
     end: number;
   } | null>(null);
   const [selectedText, setSelectedText] = useState("");
-  const [mode, setMode] = useState<ParaphraseMode>("academic");
+  const [targetRange, setTargetRange] = useState<{
+    start: number;
+    end: number;
+  } | null>(null);
+  const [targetText, setTargetText] = useState("");
+
+  const [mode, setMode] = useState<ParaphraseMode>("standard");
   const [strengthLevel, setStrengthLevel] = useState(3);
   const [previewMode, setPreviewMode] = useState(false);
+
+  const lastRunRef = useRef<ParaphrasePayload | null>(null);
 
   const { output, isStreaming, error, meta, start, stop, reset } =
     useAiStream<ParaphrasePayload>("/api/v2/ai/paraphrase/stream");
 
+  const prevStreaming = useRef(false);
+  useEffect(() => {
+    if (prevStreaming.current && !isStreaming && output && !error) {
+      const snap = lastRunRef.current ?? {
+        text: targetText,
+        mode,
+        strengthLevel,
+        fastMode: tier === "FREE",
+      };
+      if (snap.text.trim()) {
+        void saveWorkspaceHistory({
+          itemType: "PARAPHRASE",
+          title:
+            snap.text.trim().length > 28
+              ? `${snap.text.trim().slice(0, 28)}...`
+              : snap.text.trim(),
+          inputPayload: JSON.stringify(snap),
+          outputPayload: output,
+          modelUsed: meta?.model,
+          tokensUsed: meta?.usage?.total_tokens,
+        });
+      }
+    }
+    prevStreaming.current = isStreaming;
+  }, [isStreaming, output, error, targetText, mode, strengthLevel, tier, meta]);
+
   const diffSummary = useMemo(() => {
-    if (!selectedText || !output || isStreaming) return null;
-    return computeWordDiff(selectedText, output);
-  }, [selectedText, output, isStreaming]);
+    if (!targetText || !output || isStreaming) return null;
+    return computeWordDiff(targetText, output);
+  }, [targetText, output, isStreaming]);
 
   const handleSelectCapture = () => {
     const el = editorRef.current;
     if (!el) return;
-    const startIdx = el.selectionStart;
-    const endIdx = el.selectionEnd;
+    const startIdx = el.selectionStart ?? 0;
+    const endIdx = el.selectionEnd ?? 0;
     if (endIdx > startIdx) {
-      const slice = content.slice(startIdx, endIdx).trim();
-      if (slice.length >= 2) {
+      const slice = content.slice(startIdx, endIdx);
+      if (slice.trim().length > 0) {
         setSelectionRange({ start: startIdx, end: endIdx });
-        setSelectedText(content.slice(startIdx, endIdx));
+        setSelectedText(slice);
+        return;
       }
     }
+    setSelectionRange(null);
+    setSelectedText("");
   };
 
   const handleRunParaphrase = () => {
-    if (!selectedText.trim() || isStreaming) return;
-    void start(
-      { text: selectedText, mode, strengthLevel, fastMode: false },
-      undefined,
-      { "X-Plan-Tier": tier },
-      onQuotaUpdated,
+    if (isStreaming) return;
+    const hasSelection = Boolean(selectionRange && selectedText.trim());
+    const textToRun = hasSelection ? selectedText : content;
+    if (!textToRun.trim()) return;
+
+    const payload: ParaphrasePayload = {
+      text: textToRun,
+      mode,
+      strengthLevel,
+      fastMode: tier === "FREE",
+    };
+    lastRunRef.current = payload;
+
+    setTargetRange(
+      hasSelection ? selectionRange : { start: 0, end: content.length },
     );
+    setTargetText(textToRun);
+
+    void start(payload, undefined, { "X-Plan-Tier": tier }, onQuotaUpdated);
   };
 
   const handleApplyReplacement = () => {
-    if (!selectionRange || !output) return;
-    const updated =
-      content.slice(0, selectionRange.start) +
-      output +
-      content.slice(selectionRange.end);
-    onChangeContent(updated);
+    if (!output) return;
+    if (targetRange) {
+      const updated =
+        content.slice(0, targetRange.start) +
+        output +
+        content.slice(targetRange.end);
+      onChangeContent(updated);
+    } else {
+      onChangeContent(output);
+    }
     setSelectionRange(null);
     setSelectedText("");
+    setTargetRange(null);
+    setTargetText("");
     reset();
   };
 
   const wordCount = content.trim() ? content.trim().split(/\s+/).length : 0;
+  const hasSelection = Boolean(selectionRange && selectedText.trim());
+  const canRun = hasSelection || Boolean(content.trim());
 
   return (
     <section className="flex h-full flex-col rounded-xl border border-slate-200 bg-white">
       {/* 에디터 헤더 */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-baseline gap-2">
           <h2 className="text-sm font-bold text-slate-900">
             2. 통합 글쓰기 에디터
           </h2>
@@ -119,7 +177,7 @@ export function CenterEditorPane({
         </button>
       </div>
 
-      {/* 드래그 선택 시 활성화되는 인라인 패러프레이징 툴바 */}
+      {/* 인라인 패러프레이징 툴바 */}
       <div className="border-b border-slate-100 bg-slate-50 px-4 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -137,46 +195,50 @@ export function CenterEditorPane({
                 {m.label}
               </button>
             ))}
+          </div>
 
-            <div className="ml-2 flex items-center gap-1">
-              <span className="text-[11px] text-slate-500">강도</span>
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="flex items-center gap-1">
+              <span className="mr-1 text-[11px] font-medium text-slate-500">
+                강도
+              </span>
               {[1, 2, 3, 4, 5].map((lv) => (
                 <button
                   key={lv}
                   type="button"
                   onClick={() => setStrengthLevel(lv)}
-                  className={`h-6 w-6 rounded text-xs font-semibold ${
+                  className={`h-6 w-6 rounded border text-xs transition ${
                     strengthLevel === lv
-                      ? "bg-blue-600 text-white"
-                      : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100"
+                      ? "border-blue-600 bg-blue-50 font-semibold text-blue-800"
+                      : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
                 >
                   {lv}
                 </button>
               ))}
             </div>
-          </div>
 
-          {isStreaming ? (
-            <button
-              type="button"
-              onClick={stop}
-              className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white"
-            >
-              생성 중단
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={handleRunParaphrase}
-              disabled={!selectedText.trim()}
-              className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-40"
-            >
-              {selectedText.trim()
-                ? `선택 구간(${selectedText.length}자) 패러프레이징`
-                : "문장을 드래그해 선택하세요"}
-            </button>
-          )}
+            {isStreaming ? (
+              <button
+                type="button"
+                onClick={stop}
+                className="rounded-md bg-slate-800 px-3 py-1.5 text-xs font-semibold text-white"
+              >
+                생성 중단
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleRunParaphrase}
+                disabled={!canRun}
+                className="rounded-md bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white transition disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {hasSelection
+                  ? `선택 구간(${selectedText.length}자) 패러프레이징`
+                  : "전체 내용 패러프레이징"}
+              </button>
+            )}
+          </div>
         </div>
 
         {/* 인라인 Diff 결과 & 본문 교체 카드 */}
@@ -210,7 +272,11 @@ export function CenterEditorPane({
                 )}
                 <button
                   type="button"
-                  onClick={reset}
+                  onClick={() => {
+                    setTargetRange(null);
+                    setTargetText("");
+                    reset();
+                  }}
                   className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50"
                 >
                   닫기
@@ -334,10 +400,17 @@ export function CenterEditorPane({
           <textarea
             ref={editorRef}
             value={content}
-            onChange={(e) => onChangeContent(e.target.value)}
+            onChange={(e) => {
+              onChangeContent(e.target.value);
+              setSelectionRange(null);
+              setSelectedText("");
+            }}
+            onSelect={handleSelectCapture}
             onMouseUp={handleSelectCapture}
             onKeyUp={handleSelectCapture}
-            placeholder="여기에 논문·보고서 초안을 작성하거나 왼쪽 PDF 요약 결과를 삽입하세요. 다듬고 싶은 문장을 드래그하면 위쪽 패러프레이징 버튼이 즉시 활성화됩니다."
+            placeholder={
+              "여기에 논문·보고서 초안을 작성하거나 왼쪽 요약 결과·오른쪽 인용문을 삽입해 보세요.\n다듬고 싶은 문장을 마우스로 드래그하면 선택 구간만, 드래그 없이 누르면 전체 내용을 패러프레이징합니다."
+            }
             className="h-full w-full resize-none overflow-y-auto p-4 text-sm leading-7 text-slate-900 focus:outline-none"
           />
         )}
