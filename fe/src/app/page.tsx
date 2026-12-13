@@ -23,21 +23,9 @@ export default function LandingPage() {
             <a href="#architecture" className="transition hover:text-slate-950">
               멀티 LLM 설계
             </a>
-            <Link
-              href="/ai-stream-test"
-              className="transition hover:text-slate-950"
-            >
-              기능 워크벤치
-            </Link>
           </nav>
 
           <div className="flex items-center gap-2.5">
-            <Link
-              href="/ai-stream-test"
-              className="hidden rounded-lg border border-slate-200 px-3.5 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 sm:inline-block"
-            >
-              개별 테스트
-            </Link>
             <Link
               href="/workspace"
               className="rounded-lg bg-slate-950 px-4 py-2 text-xs font-semibold text-white transition hover:bg-violet-700"
@@ -68,11 +56,13 @@ export default function LandingPage() {
               <span className="text-violet-700">하나의 캔버스에서.</span>
             </h1>
 
-            <p className="mx-auto mt-6 max-w-2xl text-base leading-relaxed text-slate-600 sm:text-lg">
-              단일 모델에 의존하던 기존 AI 글쓰기 도구의 한계를 넘어, 작업별로
-              가장 뛰어난 모델과 결정론적 인용 검증을 결합했습니다. PDF를 읽고,
-              문장을 드래그해 5단계로 다듬고, DOI가 검증된 참고문헌까지 한
-              흐름으로 완성하세요.
+            <p className="mx-auto mt-6 max-w-3xl text-base leading-relaxed text-slate-600 sm:text-lg">
+              단일 모델에 의존하던 기존 AI 글쓰기 도구의 한계를 넘어,
+              <br />
+              작업별로 가장 뛰어난 모델과 결정론적 인용 검증을 결합했습니다.
+              <br />
+              PDF를 읽고, 문장을 드래그해 5단계로 다듬고, DOI가 검증된
+              참고문헌까지 한 흐름으로 완성하세요.
             </p>
 
             <div className="mt-9 flex flex-wrap items-center justify-center gap-3">
@@ -202,8 +192,11 @@ export default function LandingPage() {
       </section>
 
       {/* Core Features */}
-      <section id="features" className="mx-auto max-w-6xl px-6 py-20 md:py-24">
-        <div className="max-w-2xl">
+      <section
+        id="features"
+        className="mx-auto max-w-6xl scroll-mt-16 px-6 py-20 md:py-24"
+      >
+        <div className="max-w-3xl">
           <p className="text-xs font-semibold tracking-wider text-violet-700 uppercase">
             Task-Specialized Multi-LLM
           </p>
@@ -212,13 +205,15 @@ export default function LandingPage() {
           </h2>
           <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
             문체 교정, 장문 PDF 독해, 서지 인용은 요구하는 역량과 원가 구조가
-            완전히 다릅니다. Phraiz는 각 기능에 최적화된 모델과 검증
-            파이프라인을 분업 배치합니다.
+            완전히 다릅니다.
+            <br />
+            Phraiz는 각 기능에 최적화된 모델과 검증 파이프라인을 분업
+            배치합니다.
           </p>
         </div>
 
-        <div className="mt-12 grid grid-cols-1 gap-10 border-t border-slate-200 pt-10 md:grid-cols-3">
-          <div>
+        <div className="mt-12 grid grid-cols-1 gap-6 border-t border-slate-200 pt-10 md:grid-cols-3">
+          <div className="rounded-2xl border border-transparent p-6 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-violet-200/80 hover:bg-violet-50/35 hover:shadow-lg hover:shadow-violet-100/50">
             <div className="font-mono text-xs font-semibold text-violet-700">
               01 · PARAPHRASE
             </div>
@@ -233,7 +228,7 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div>
+          <div className="rounded-2xl border border-transparent p-6 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-teal-200/80 hover:bg-teal-50/35 hover:shadow-lg hover:shadow-teal-100/50">
             <div className="font-mono text-xs font-semibold text-teal-700">
               02 · NATIVE PDF SUMMARY
             </div>
@@ -247,7 +242,7 @@ export default function LandingPage() {
             </p>
           </div>
 
-          <div>
+          <div className="rounded-2xl border border-transparent p-6 transition-all duration-300 ease-out hover:-translate-y-1 hover:border-slate-300/80 hover:bg-slate-50/90 hover:shadow-lg hover:shadow-slate-200/60">
             <div className="font-mono text-xs font-semibold text-slate-700">
               03 · HYBRID CITATION
             </div>
@@ -267,76 +262,75 @@ export default function LandingPage() {
       {/* Backend Engineering Proof Band */}
       <section
         id="architecture"
-        className="border-y border-slate-200 bg-slate-50/80 py-20"
+        className="scroll-mt-16 border-y border-slate-200 bg-slate-50/80 py-20 md:py-24"
       >
         <div className="mx-auto max-w-6xl px-6">
-          <div className="grid grid-cols-1 gap-10 lg:grid-cols-12">
-            <div className="lg:col-span-5">
-              <p className="text-xs font-semibold tracking-wider text-violet-700 uppercase">
-                Backend Engineering
-              </p>
-              <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
-                1인 운영이 가능하도록 백엔드부터 다시 설계했습니다
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600">
-                팀 프로젝트 당시의 단일 동기 호출과 3중 중복 스키마를 걷어내고,
-                실제 서비스 운영에 필요한 스트리밍·비용 가드·관측성 파이프라인을
-                구축했습니다.
+          <div className="max-w-3xl">
+            <p className="text-xs font-semibold tracking-wider text-violet-700 uppercase">
+              Backend Engineering
+            </p>
+            <h2 className="mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+              1인 운영이 가능하도록 백엔드부터 다시 설계했습니다
+            </h2>
+            <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
+              팀 프로젝트 당시의 단일 동기 호출과 3중 중복 스키마를 걷어내고,
+              <br />
+              실제 서비스 운영에 필요한 스트리밍·비용 가드·관측성 파이프라인을
+              구축했습니다.
+            </p>
+          </div>
+
+          <div className="mt-12 grid grid-cols-1 gap-10 sm:grid-cols-2">
+            <div className="border-t-2 border-slate-900 pt-5">
+              <div className="font-mono text-2xl font-bold text-violet-700">
+                LiteLLM + SSE
+              </div>
+              <h3 className="mt-2 text-lg font-bold text-slate-950">
+                멀티 프로바이더 게이트웨이 &amp; 자동 폴백
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                Spring Boot 코드 수정 없이 설정만으로 모델을 교체하고, 장애 시
+                경량 모델로 자동 전환하며 토큰 단위로 실시간 스트리밍합니다.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:col-span-7">
-              <div className="border-t-2 border-slate-900 pt-4">
-                <div className="font-mono text-2xl font-bold text-violet-700">
-                  LiteLLM + SSE
-                </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900">
-                  멀티 프로바이더 게이트웨이 &amp; 자동 폴백
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                  Spring Boot 코드 수정 없이 설정만으로 모델을 교체하고, 장애 시
-                  경량 모델로 자동 전환하며 토큰 단위로 실시간 스트리밍합니다.
-                </p>
+            <div className="border-t-2 border-slate-900 pt-5">
+              <div className="font-mono text-2xl font-bold text-violet-700">
+                9 → 2 Tables
               </div>
+              <h3 className="mt-2 text-lg font-bold text-slate-950">
+                단일 워크스페이스 도메인 통합
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                패러프레이징·요약·인용에 복제돼 있던 Folder–History–Content
+                테이블을 통합해 한 프로젝트 폴더에서 모든 작업물을 관리합니다.
+              </p>
+            </div>
 
-              <div className="border-t-2 border-slate-900 pt-4">
-                <div className="font-mono text-2xl font-bold text-violet-700">
-                  9 → 2 Tables
-                </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900">
-                  단일 워크스페이스 도메인 통합
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                  패러프레이징·요약·인용에 복제돼 있던 Folder–History–Content
-                  테이블을 통합해 한 프로젝트 폴더에서 모든 작업물을 관리합니다.
-                </p>
+            <div className="border-t-2 border-slate-900 pt-5">
+              <div className="font-mono text-2xl font-bold text-violet-700">
+                Redis Guard
               </div>
+              <h3 className="mt-2 text-lg font-bold text-slate-950">
+                원자적 월간 크레딧 &amp; 티어별 라우팅
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                Redis INCRBY 기반 동시성 안전한 크레딧 차감으로 무료/유료 티어별
+                모델과 PDF 기능을 제어해 원가 역마진을 방지합니다.
+              </p>
+            </div>
 
-              <div className="border-t-2 border-slate-900 pt-4">
-                <div className="font-mono text-2xl font-bold text-violet-700">
-                  Redis Guard
-                </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900">
-                  원자적 월간 크레딧 &amp; 티어별 라우팅
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                  Redis INCRBY 기반 동시성 안전한 크레딧 차감으로 무료/유료
-                  티어별 모델과 PDF 기능을 제어해 원가 역마진을 방지합니다.
-                </p>
+            <div className="border-t-2 border-slate-900 pt-5">
+              <div className="font-mono text-2xl font-bold text-violet-700">
+                Langfuse
               </div>
-
-              <div className="border-t-2 border-slate-900 pt-4">
-                <div className="font-mono text-2xl font-bold text-violet-700">
-                  Langfuse
-                </div>
-                <div className="mt-1 text-sm font-semibold text-slate-900">
-                  토큰·USD 원가 실시간 관측성
-                </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
-                  모든 LLM 호출의 프롬프트, 지연시간, 모델별 USD 비용을 자동
-                  추적하고 회귀 평가 스크립트로 품질 저하를 점검합니다.
-                </p>
-              </div>
+              <h3 className="mt-2 text-lg font-bold text-slate-950">
+                토큰·USD 원가 실시간 관측성
+              </h3>
+              <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+                모든 LLM 호출의 프롬프트, 지연시간, 모델별 USD 비용을 자동
+                추적하고 회귀 평가 스크립트로 품질 저하를 점검합니다.
+              </p>
             </div>
           </div>
         </div>
@@ -372,7 +366,7 @@ export default function LandingPage() {
               기능 워크벤치
             </Link>
             <a
-              href="https://github.com/SSU-IT-Contest"
+              href="https://github.com/hj7321/Phraiz"
               target="_blank"
               rel="noopener noreferrer"
               className="hover:text-slate-900"

@@ -1,7 +1,7 @@
 "use client";
 
 import { Suspense, useEffect, useRef, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { PhraizAppHeader } from "@/components/layout/PhraizAppHeader";
 import { QuotaStatusBar, type PlanTier } from "@/components/ai/QuotaStatusBar";
 import { LeftPdfSummaryPane } from "@/components/canvas/LeftPdfSummaryPane";
@@ -11,19 +11,48 @@ import { getWorkspaceHeaders } from "@/lib/workspaceApi";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+const DRAFT_STORAGE_KEY = "phraiz_canvas_draft_v1";
 
 function WorkspaceContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const itemIdParam = searchParams.get("itemId");
 
   const [title, setTitle] = useState("새 학술 초안");
-  const [content, setContent] = useState(
-    "# 서론\n\n기존 RAG 시스템은 검색된 문서 조각들을 따로따로 점수 매기기 때문에, 하나씩 보면 질문이랑 관련 있어 보여도 다 합쳐놓으면 서로 말이 안 맞거나 내용이 끊기는 문제가 자주 생긴다.\n",
-  );
+  const [content, setContent] = useState("");
   const [tier, setTier] = useState<PlanTier>("PRO");
   const [quotaRefresh, setQuotaRefresh] = useState(0);
-  const [saveMessage, setSaveMessage] = useState<string | null>(null);
+  const [resetNonce, setResetNonce] = useState(0);
+  const [saveMessage, setSaveMessage] = useState<{
+    text: string;
+    isError?: boolean;
+  } | null>(null);
+  const [showReloadModal, setShowReloadModal] = useState(false);
+
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const allowReloadRef = useRef(false);
+
+  const hasContent = content.trim().length > 0;
+
+  // 임시 저장된 초안 복원 (itemId로 히스토리를 여는 경우가 아닐 때)
+  useEffect(() => {
+    if (itemIdParam) return;
+    try {
+      const raw = window.localStorage.getItem(DRAFT_STORAGE_KEY);
+      if (!raw) return;
+      const saved = JSON.parse(raw) as { title?: string; content?: string };
+      if (typeof saved.content === "string" && saved.content.trim()) {
+        if (typeof saved.title === "string" && saved.title.trim()) {
+          setTitle(saved.title);
+        }
+        setContent(saved.content);
+        setSaveMessage({ text: "임시 저장된 초안을 불러왔습니다." });
+        setTimeout(() => setSaveMessage(null), 2500);
+      }
+    } catch {
+      // ignore invalid storage
+    }
+  }, [itemIdParam]);
 
   useEffect(() => {
     if (!itemIdParam) return;
@@ -44,6 +73,61 @@ function WorkspaceContent() {
       )
       .catch(() => {});
   }, [itemIdParam]);
+
+  // F5 / Ctrl+R / Cmd+R 새로고침 시 가운데 경고 모달, 브라우저 버튼 이탈 시 기본 확인창
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!hasContent) return;
+      const isReloadKey =
+        e.key === "F5" ||
+        ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "r");
+      if (isReloadKey) {
+        e.preventDefault();
+        setShowReloadModal(true);
+      }
+    };
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (!hasContent || allowReloadRef.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+    };
+  }, [hasContent]);
+
+  const handleConfirmReload = () => {
+    try {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // ignore storage error
+    }
+    allowReloadRef.current = true;
+    setShowReloadModal(false);
+    window.location.reload();
+  };
+
+  const handleCancelReloadAndSaveDraft = () => {
+    try {
+      window.localStorage.setItem(
+        DRAFT_STORAGE_KEY,
+        JSON.stringify({ title, content, savedAt: Date.now() }),
+      );
+      setSaveMessage({ text: "현재 작업 내용이 임시 저장되었습니다." });
+      setTimeout(() => setSaveMessage(null), 2500);
+    } catch {
+      setSaveMessage({
+        text: "임시 저장에 실패했습니다.",
+        isError: true,
+      });
+    }
+    setShowReloadModal(false);
+  };
 
   const insertAtCursor = (snippet: string) => {
     const el = editorRef.current;
@@ -82,6 +166,7 @@ function WorkspaceContent() {
   };
 
   const handleSaveToDb = async () => {
+    if (!hasContent) return;
     setSaveMessage(null);
     try {
       const res = await fetch(`${API_BASE}/api/v2/workspace/items`, {
@@ -95,28 +180,45 @@ function WorkspaceContent() {
           modelUsed: "unified-canvas",
         }),
       });
-      if (!res.ok) throw new Error();
-      setSaveMessage("통합 DB(workspace_items)에 저장되었습니다.");
+      if (!res.ok) {
+        const errText = await res.text().catch(() => "");
+        throw new Error(`HTTP ${res.status}${errText ? `: ${errText}` : ""}`);
+      }
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+      setSaveMessage({ text: "통합 DB(workspace_items)에 저장되었습니다." });
       setTimeout(() => setSaveMessage(null), 2500);
-    } catch {
-      setSaveMessage("저장에 실패했습니다. 백엔드 실행 상태를 확인해 주세요.");
+    } catch (err) {
+      setSaveMessage({
+        text: `저장에 실패했습니다 (${(err as Error).message || "네트워크 오류"}).`,
+        isError: true,
+      });
     }
   };
 
   const handleNewDraft = () => {
     if (
-      content.trim().length > 0 &&
+      hasContent &&
       !window.confirm("현재 에디터 내용을 비우고 새 글을 시작할까요?")
     ) {
       return;
     }
+    try {
+      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+    } catch {
+      // ignore
+    }
     setTitle("새 학술 초안");
     setContent("");
     setSaveMessage(null);
+    setResetNonce((n) => n + 1);
+    if (itemIdParam) {
+      router.replace("/workspace", { scroll: false });
+    }
     requestAnimationFrame(() => editorRef.current?.focus());
   };
 
   const handleExportMarkdown = () => {
+    if (!hasContent) return;
     const blob = new Blob([content], { type: "text/markdown;charset=utf-8" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
@@ -153,8 +255,12 @@ function WorkspaceContent() {
 
               <div className="flex flex-wrap items-center gap-2">
                 {saveMessage && (
-                  <span className="text-xs font-medium text-emerald-700">
-                    {saveMessage}
+                  <span
+                    className={`text-xs font-medium ${
+                      saveMessage.isError ? "text-red-600" : "text-emerald-700"
+                    }`}
+                  >
+                    {saveMessage.text}
                   </span>
                 )}
                 <button
@@ -167,14 +273,16 @@ function WorkspaceContent() {
                 <button
                   type="button"
                   onClick={handleExportMarkdown}
-                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  disabled={!hasContent}
+                  className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   .md 내보내기
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleSaveToDb()}
-                  className="rounded-lg bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-700"
+                  disabled={!hasContent}
+                  className="rounded-lg bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-950"
                 >
                   워크스페이스 저장
                 </button>
@@ -191,6 +299,7 @@ function WorkspaceContent() {
           <div className="grid grid-cols-1 gap-4 lg:h-[calc(100vh-250px)] lg:grid-cols-12">
             <div className="min-h-0 lg:col-span-3">
               <LeftPdfSummaryPane
+                key={`left-${resetNonce}`}
                 tier={tier}
                 onQuotaUpdated={() => setQuotaRefresh((n) => n + 1)}
                 onInsertToEditor={insertAtCursor}
@@ -199,6 +308,7 @@ function WorkspaceContent() {
 
             <div className="min-h-0 lg:col-span-6">
               <CenterEditorPane
+                key={`center-${resetNonce}`}
                 content={content}
                 onChangeContent={setContent}
                 tier={tier}
@@ -209,6 +319,7 @@ function WorkspaceContent() {
 
             <div className="min-h-0 lg:col-span-3">
               <RightCitationPane
+                key={`right-${resetNonce}`}
                 onInsertInText={insertAtCursor}
                 onAppendReference={appendReference}
               />
@@ -216,6 +327,52 @@ function WorkspaceContent() {
           </div>
         </div>
       </main>
+
+      {showReloadModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 px-4 backdrop-blur-[1px]"
+          onClick={handleCancelReloadAndSaveDraft}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-700">
+                !
+              </span>
+              <h3 className="text-base font-bold text-slate-900">
+                페이지를 새로고침할까요?
+              </h3>
+            </div>
+
+            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+              {
+                "작성 중인 내용이 있습니다.\n확인을 누르면 새로고침되고, 취소를 누르면 현재 내용이 임시 저장됩니다."
+              }
+            </p>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={handleCancelReloadAndSaveDraft}
+                className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+              >
+                취소
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmReload}
+                className="rounded-lg bg-violet-700 px-4 py-2 text-sm font-semibold text-white transition hover:bg-violet-800"
+              >
+                확인
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

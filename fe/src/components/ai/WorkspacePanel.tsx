@@ -161,7 +161,7 @@ export function WorkspacePanel() {
               className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs"
             >
               <option value="PARAPHRASE">패러프레이징</option>
-              <option value="SUMMARY">PDF 요약</option>
+              <option value="SUMMARY">내용 요약</option>
               <option value="CITATION">인용</option>
             </select>
             <input

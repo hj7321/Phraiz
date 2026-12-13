@@ -8,7 +8,7 @@ Phase 1(Spring Boot + LiteLLM + Next.js SSE 스트리밍) 위에 바로 덮어�
    - `0~100` 슬라이더를 제거하고 **5단계 스텝(1 최소 교정 ~ 5 전면 재작성)**으로 세분화
    - 단계별 변경 비율 규칙 + 한국어 Few-shot 예시로 강도별 결과 차이를 극대화
    - 외부 라이브러리 없이 동작하는 LCS 기반 한국어 어절 단위 Diff 뷰어 + 변경률(%) 배지
-2. **Gemini 네이티브 PDF 요약 스트리밍 (`/api/v2/ai/summary/pdf/stream`)**
+2. **Gemini 네이티브 내용 요약 스트리밍 (`/api/v2/ai/summary/pdf/stream`)**
    - `PDFBox` 텍스트 추출 없이 PDF 바이너리를 Base64 멀티모달 메시지로 LiteLLM → `gemini-2.5-flash`에 직접 전달
    - 2단 논문, 표, 수식 레이아웃을 유지한 채 실시간 SSE 스트리밍 요약
 3. **하이브리드 인용 메타데이터 파이프라인 (`/api/v2/ai/citation/extract`)**
@@ -32,4 +32,4 @@ Phase 1(Spring Boot + LiteLLM + Next.js SSE 스트리밍) 위에 바로 덮어�
 
 2. **프론트엔드 (`fe/`) 파일 덮어쓰기/추가**
    - `fe/src/` 하위 파일들을 기존 `D:\phraiz\fe\src\`에 그대로 복사(덮어쓰기)합니다.
-   - 브라우저에서 `http://localhost:3000/ai-stream-test`를 열면 3개 탭(패러프레이징 5단계+Diff / Gemini PDF 요약 / 하이브리드 인용 추출)을 한 번에 테스트할 수 있습니다.
+   - 브라우저에서 `http://localhost:3000/ai-stream-test`를 열면 3개 탭(패러프레이징 5단계+Diff / Gemini 내용 요약 / 하이브리드 인용 추출)을 한 번에 테스트할 수 있습니다.

@@ -41,6 +41,15 @@ public class WorkspaceService {
     }
 
     @Transactional
+    public FolderResponse renameFolder(String memberId, Long folderId, String newName) {
+        WorkspaceFolder folder = folderRepository.findByIdAndMemberId(folderId, memberId)
+                .orElseThrow(() -> new IllegalArgumentException("폴더를 찾을 수 없습니다."));
+        folder.rename(newName.trim()); // 엔티티에 setName/rename 메서드가 없다면 생성 필요
+        long itemCount = itemRepository.countByMemberIdAndFolderId(memberId, folderId);
+        return new FolderResponse(folder.getId(), folder.getName(), (int) itemCount);
+    }
+
+    @Transactional
     public void deleteFolder(String memberId, Long folderId) {
         WorkspaceFolder folder = folderRepository.findByIdAndMemberId(folderId, memberId)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "폴더를 찾을 수 없습니다."));

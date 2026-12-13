@@ -36,6 +36,20 @@ public class WorkspaceController {
         return workspaceService.createFolder(resolveMemberId(principal, headerMemberId), request);
     }
 
+    @PatchMapping("/folders/{folderId}")
+    public FolderResponse renameFolder(
+            Principal principal,
+            @RequestHeader(value = "X-Member-Id", required = false) String headerMemberId,
+            @PathVariable Long folderId,
+            @Valid @RequestBody CreateFolderRequest request
+    ) {
+        return workspaceService.renameFolder(
+                resolveMemberId(principal, headerMemberId),
+                folderId,
+                request.name()
+        );
+    }
+
     @DeleteMapping("/folders/{folderId}")
     public void deleteFolder(
             Principal principal,

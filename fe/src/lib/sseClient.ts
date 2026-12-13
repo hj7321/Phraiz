@@ -67,7 +67,7 @@ export async function streamPostSse<TBody>({
         "PDF 네이티브 요약은 PRO 요금제 전용 기능입니다. 상단에서 PRO 요금제로 전환해 이용해 주세요.";
     } else if (response.status === 429) {
       fallback =
-        "이번 달 크레딧 한도를 모두 사용했습니다. 상단에서 크레딧을 초기화하거나 요금제를 업그레이드해 주세요.";
+        "오늘 크레딧 한도를 모두 사용했습니다. 내일 다시 이용해 주세요.";
     } else if (response.status === 413) {
       fallback =
         "PDF 파일 크기가 너무 큽니다. 20MB 이하의 파일을 업로드해 주세요.";

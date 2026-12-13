@@ -19,20 +19,24 @@ Phraiz는 대학생과 작성자를 위한 AI 기반 통합 글쓰기 지원 플
 ## 주요 기능
 
 ### AI 패러프레이징
-- 6가지 문체 모드 지원 (표준, 학술, 창의적, 유창형, 문학적, 사용자 지정)
+
+- 6가지 문체 모드 지원 (표준, 학술적, 창의적, 유창형, 문학적, 사용자 지정)
 - 강도 조절 (0-100 스케일)
 - GPT API 프롬프트 최적화 (Tone Blend Slider)
 
 ### AI 요약
+
 - 6가지 요약 모드 (한줄, 전체, 문단별, 핵심, 질문 기반, 타겟)
 - 상황별 맞춤 요약 제공
 
 ### 인용 생성
+
 - URL, DOI 자동 파싱
 - APA, MLA, Chicago 등 형식 자동 변환
 - 인용 히스토리 관리
 
 ### 회원 관리
+
 - 자체 회원가입/로그인 (이메일 인증)
 - OAuth2 소셜 로그인 (Google, Kakao, Naver)
 - JWT 기반 인증/인가
@@ -58,12 +62,15 @@ src/main/java/com/phraiz/back/
 ## 실행 방법
 
 ### 1. 사전 요구사항
+
 - Java 17
 - MySQL 8.0+
 - Redis
 
 ### 2. 환경 변수 설정
+
 `.env` 파일 생성:
+
 ```properties
 # Database
 SPRING_DATASOURCE_URL=jdbc:mysql://localhost:3306/phraiz
@@ -93,6 +100,7 @@ SPRING_MAIL_PASSWORD=your_app_password
 ```
 
 ### 3. 빌드 및 실행
+
 ```bash
 # 빌드
 ./gradlew build
@@ -102,6 +110,7 @@ SPRING_MAIL_PASSWORD=your_app_password
 ```
 
 ### 4. Docker 실행
+
 ```bash
 docker build -t phraiz-backend .
 docker run -p 8080:8080 phraiz-backend
@@ -110,11 +119,13 @@ docker run -p 8080:8080 phraiz-backend
 ## 핵심 기술
 
 ### GPT API 프롬프트 최적화
+
 - **구조화된 템플릿**: 역할-목표-규칙-지침-출력의 5단계 구조
 - **Tone Blend Slider**: 0-100 스케일로 문체 강도 조절
 - **동적 파라미터**: 모드와 강도에 따라 temperature, top_p, presence_penalty 자동 조정
 
 ### 인용 처리
+
 - **다양한 소스 파싱**: URL, DOI, PDF에서 메타데이터 추출
 - **CSL Processor**: 표준 Citation Style Language 사용
 - **한국 학술지 지원**: DBpia, KISS, 교보문고 등 파싱
@@ -122,6 +133,7 @@ docker run -p 8080:8080 phraiz-backend
 ## 개발 팀
 
 **Codiva**
+
 - 조은빈 (팀장) - Backend Developer, Infrastructure
 - 김희서 - Backend Developer
 - 김현진 - Frontend Developer, Infrastructure
@@ -137,6 +149,7 @@ docker run -p 8080:8080 phraiz-backend
 ## CI/CD
 
 GitHub Actions를 통한 자동화:
+
 - 빌드 및 테스트
 - Docker 이미지 생성
 - 배포 자동화

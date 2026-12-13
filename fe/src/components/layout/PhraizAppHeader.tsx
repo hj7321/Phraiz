@@ -23,7 +23,7 @@ const NAV_ITEMS = [
   },
   {
     href: "/ai-stream-test?tab=pdf",
-    label: "PDF 요약",
+    label: "내용 요약",
     path: "/ai-stream-test",
     tab: "pdf",
   },
@@ -238,7 +238,7 @@ export function PhraizAppHeader({
                     onClick={() => void handleCopyId()}
                     className="text-[11px] font-medium text-violet-600 hover:underline"
                   >
-                    {copied ? "복사됨!" : "현재 코드 복사"}
+                    {copied ? "복사됨" : "현재 코드 복사"}
                   </button>
                 </div>
                 <input

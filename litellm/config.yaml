@@ -14,7 +14,7 @@ model_list:
       model: anthropic/claude-haiku-5-5
       api_key: os.environ/ANTHROPIC_API_KEY
 
-  # 3. 장문 및 PDF 요약 특화 모델 (긴 컨텍스트 + 멀티모달)
+  # 3. 장문 및 내용 요약 특화 모델 (긴 컨텍스트 + 멀티모달)
   - model_name: summary-pdf
     litellm_params:
       model: gemini/gemini-2.5-flash

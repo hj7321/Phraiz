@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { saveWorkspaceHistory } from "@/lib/workspaceApi";
+import { getWorkspaceHeaders, saveWorkspaceHistory } from "@/lib/workspaceApi";
 
 interface CitationMetadata {
   source: string;
@@ -127,7 +127,13 @@ function formatCitation(meta: CitationMetadata, style: CitationStyle): string {
   }
 }
 
-export function CitationExtractPanel() {
+export function CitationExtractPanel({
+  tier = "PRO",
+  onQuotaUpdated,
+}: {
+  tier?: "FREE" | "PRO";
+  onQuotaUpdated?: () => void;
+}) {
   const searchParams = useSearchParams();
   const itemIdParam = searchParams.get("itemId");
 
@@ -136,68 +142,131 @@ export function CitationExtractPanel() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<CitationMetadata | null>(null);
+  const [restoredCitationText, setRestoredCitationText] = useState("");
+  const [completedUrl, setCompletedUrl] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const formatted = useMemo(() => {
-    if (!result) return "";
-    return formatCitation(result, style);
-  }, [result, style]);
+    if (result) return formatCitation(result, style);
+    return restoredCitationText;
+  }, [result, style, restoredCitationText]);
+
+  const isAlreadyExtracted =
+    !loading &&
+    Boolean(result || restoredCitationText) &&
+    completedUrl === url.trim();
 
   const extractByUrl = useCallback(
-    async (targetUrl: string, shouldSaveHistory: boolean) => {
-      if (!targetUrl.trim()) return;
+    async (targetUrl: string) => {
+      const cleanUrl = targetUrl.trim();
+      if (!cleanUrl) return;
       setLoading(true);
       setError(null);
       setResult(null);
+      setRestoredCitationText("");
       setCopied(false);
 
       try {
         const res = await fetch(`${API_BASE}/api/v2/ai/citation/extract`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ url: targetUrl.trim() }),
+          headers: {
+            "Content-Type": "application/json",
+            "X-Plan-Tier": tier,
+          },
+          body: JSON.stringify({ url: cleanUrl }),
         });
         if (!res.ok) {
           throw new Error(`인용 추출 실패 (HTTP ${res.status})`);
         }
         const data = (await res.json()) as CitationMetadata;
         setResult(data);
-        if (shouldSaveHistory) {
-          void saveWorkspaceHistory({
-            itemType: "CITATION",
-            title: data.title,
-            inputPayload: targetUrl.trim(),
-            outputPayload: formatCitation(data, style),
-            modelUsed: data.source,
-          });
-        }
+        setCompletedUrl(cleanUrl);
+        onQuotaUpdated?.();
+
+        void saveWorkspaceHistory({
+          itemType: "CITATION",
+          title: data.title,
+          inputPayload: JSON.stringify({
+            url: cleanUrl,
+            style,
+            metadata: data,
+          }),
+          outputPayload: formatCitation(data, style),
+          modelUsed: data.source,
+        });
       } catch (err) {
         setError((err as Error).message || "오류가 발생했습니다.");
       } finally {
         setLoading(false);
       }
     },
-    [style],
+    [style, tier, onQuotaUpdated],
   );
 
-  // 히스토리에서 인용 항목 클릭 시 URL 복원 + 중복 저장 없이 메타데이터 재조회
+  // 히스토리에서 인용 항목 클릭 시 API 재호출(크레딧 소모) 없이 저장된 데이터 복원
   useEffect(() => {
     if (!itemIdParam) return;
-    fetch(`${API_BASE}/api/v2/workspace/items?type=CITATION`)
+    fetch(`${API_BASE}/api/v2/workspace/items?type=CITATION`, {
+      headers: getWorkspaceHeaders(),
+    })
       .then((r) => (r.ok ? r.json() : []))
-      .then((items: Array<{ id: number; inputPayload: string }>) => {
-        const found = items.find((it) => String(it.id) === itemIdParam);
-        if (found?.inputPayload) {
-          setUrl(found.inputPayload);
-          void extractByUrl(found.inputPayload, false);
-        }
-      })
+      .then(
+        (
+          items: Array<{
+            id: number;
+            title: string;
+            inputPayload: string;
+            outputPayload: string;
+            modelUsed?: string;
+          }>,
+        ) => {
+          const found = items.find((it) => String(it.id) === itemIdParam);
+          if (!found) return;
+
+          setError(null);
+          setCopied(false);
+
+          try {
+            const parsed = JSON.parse(found.inputPayload) as {
+              url?: string;
+              style?: CitationStyle;
+              metadata?: CitationMetadata;
+            };
+            const restoredUrl = parsed.url ?? "";
+            setUrl(restoredUrl);
+            setCompletedUrl(restoredUrl);
+            if (parsed.style && STYLES.includes(parsed.style)) {
+              setStyle(parsed.style);
+            }
+            if (parsed.metadata) {
+              setResult(parsed.metadata);
+              setRestoredCitationText("");
+              return;
+            }
+          } catch {
+            // 기존 URL 문자열 형식 히스토리 하위 호환
+          }
+
+          setUrl(found.inputPayload ?? "");
+          setCompletedUrl(found.inputPayload?.trim() ?? "");
+          setResult({
+            source: found.modelUsed ?? "ZOTERO",
+            doiVerified: false,
+            type: "article-journal",
+            title: found.title,
+            authors: [],
+            url: found.inputPayload ?? "",
+            apaPreview: found.outputPayload,
+          });
+          setRestoredCitationText(found.outputPayload);
+        },
+      )
       .catch(() => {});
   }, [itemIdParam]);
 
   const handleExtract = () => {
-    if (!url.trim() || loading) return;
-    void extractByUrl(url, true);
+    if (!url.trim() || loading || isAlreadyExtracted) return;
+    void extractByUrl(url);
   };
 
   const handleCopy = async () => {
@@ -215,15 +284,19 @@ export function CitationExtractPanel() {
           value={url}
           onChange={(e) => setUrl(e.target.value)}
           placeholder="논문(DOI 포함 URL, DBpia, arXiv 등) 또는 웹페이지 URL 입력..."
-          className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm focus:border-blue-500 focus:outline-none"
+          className="flex-1 rounded-lg border border-slate-300 px-4 py-2.5 text-sm focus:border-amber-500 focus:outline-none"
         />
         <button
           type="button"
           onClick={handleExtract}
-          disabled={!url.trim() || loading}
-          className="rounded-lg bg-slate-900 px-5 py-2.5 text-sm font-medium text-white disabled:opacity-50"
+          disabled={!url.trim() || loading || isAlreadyExtracted}
+          className="rounded-lg bg-amber-600 px-5 py-2.5 text-sm font-medium text-white transition hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-45"
         >
-          {loading ? "추출 중..." : "인용 추출"}
+          {loading
+            ? "추출 중..."
+            : isAlreadyExtracted
+              ? "추출 완료"
+              : "인용 추출"}
         </button>
       </div>
 
@@ -241,7 +314,7 @@ export function CitationExtractPanel() {
             }}
             className={`rounded-md px-3 py-1 text-xs font-semibold transition ${
               style === s
-                ? "bg-blue-600 text-white"
+                ? "bg-amber-600 text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200"
             }`}
           >
@@ -287,9 +360,9 @@ export function CitationExtractPanel() {
               <button
                 type="button"
                 onClick={() => void handleCopy()}
-                className="text-xs font-medium text-blue-600 hover:underline"
+                className="text-xs font-medium text-amber-700 hover:underline"
               >
-                {copied ? "복사됨!" : "인용문 복사"}
+                {copied ? "복사됨" : "인용문 복사"}
               </button>
             </div>
             {style === "BibTeX" ? (

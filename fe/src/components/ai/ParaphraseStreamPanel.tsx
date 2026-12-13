@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useAiStream } from "@/hooks/useAiStream";
 import { computeWordDiff } from "@/lib/wordDiff";
-import { saveWorkspaceHistory } from "@/lib/workspaceApi";
+import { getWorkspaceHeaders, saveWorkspaceHistory } from "@/lib/workspaceApi";
 
 type ParaphraseMode =
   | "standard"
@@ -22,7 +22,7 @@ interface ParaphrasePayload {
 
 const MODES: { id: ParaphraseMode; label: string }[] = [
   { id: "standard", label: "표준" },
-  { id: "academic", label: "학술" },
+  { id: "academic", label: "학술적" },
   { id: "fluency", label: "유창성" },
   { id: "creative", label: "창의적" },
   { id: "experimental", label: "실험적" },
@@ -48,6 +48,24 @@ function makeRunKey(
   return `${text.trim()}|${mode}|${strengthLevel}|${fastMode}`;
 }
 
+function getInvalidInputMessage(raw: string): string | null {
+  const trimmed = raw.trim();
+  const meaningfulChars = trimmed.match(/[가-힣a-zA-Z]/g) ?? [];
+
+  if (meaningfulChars.length < 4) {
+    return "패러프레이징할 문장이 확인되지 않습니다.\n자음·모음만 있거나 너무 짧은 내용 대신 다듬고자 하는 본문을\n입력해 주세요.";
+  }
+
+  return null;
+}
+
+function isRefusalOutput(output: string): boolean {
+  return (
+    output.includes("패러프레이징할 문장이 확인되지 않습니다") ||
+    output.includes("다듬고자 하는 본문을 입력해 주세요")
+  );
+}
+
 export function ParaphraseStreamPanel({
   accessToken,
   tier = "PRO",
@@ -60,13 +78,16 @@ export function ParaphraseStreamPanel({
   const searchParams = useSearchParams();
   const itemIdParam = searchParams.get("itemId");
 
+  const fastMode = tier === "FREE";
+
   const [text, setText] = useState("");
   const [submittedText, setSubmittedText] = useState("");
   const [restoredOutput, setRestoredOutput] = useState("");
-  const [mode, setMode] = useState<ParaphraseMode>("academic");
+  const [mode, setMode] = useState<ParaphraseMode>("standard");
   const [strengthLevel, setStrengthLevel] = useState(3);
-  const [fastMode, setFastMode] = useState(false);
   const [showDiff, setShowDiff] = useState(true);
+  const [modalMessage, setModalMessage] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
   // 중복 실행 방지: 마지막 완료(또는 히스토리 복원) 상태 키와 출처 추적
   const [completedKey, setCompletedKey] = useState<string | null>(null);
@@ -85,10 +106,12 @@ export function ParaphraseStreamPanel({
   const isLocked =
     !isStreaming && Boolean(activeOutput) && completedKey === currentKey;
 
-  // 히스토리에서 패러프레이징 항목 클릭 시 원문 + 모드 + 단계 + 경량 여부 + 결과(Diff) 모두 복원
+  // 히스토리에서 패러프레이징 항목 클릭 시 원문 + 모드 + 단계 + 결과(Diff) 모두 복원
   useEffect(() => {
     if (!itemIdParam) return;
-    fetch(`${API_BASE}/api/v2/workspace/items?type=PARAPHRASE`)
+    fetch(`${API_BASE}/api/v2/workspace/items?type=PARAPHRASE`, {
+      headers: getWorkspaceHeaders(),
+    })
       .then((r) => (r.ok ? r.json() : []))
       .then(
         (
@@ -110,7 +133,6 @@ export function ParaphraseStreamPanel({
           let parsedText = found.inputPayload;
           let parsedMode: ParaphraseMode = "academic";
           let parsedStrength = 3;
-          let parsedFast = false;
 
           try {
             const obj = JSON.parse(
@@ -128,9 +150,6 @@ export function ParaphraseStreamPanel({
               ) {
                 parsedStrength = obj.strengthLevel;
               }
-              if (typeof obj.fastMode === "boolean") {
-                parsedFast = obj.fastMode;
-              }
             }
           } catch {
             // 기존 일반 텍스트 형식 히스토리 하위 호환
@@ -140,20 +159,27 @@ export function ParaphraseStreamPanel({
           setSubmittedText(parsedText);
           setMode(parsedMode);
           setStrengthLevel(parsedStrength);
-          setFastMode(parsedFast);
           setRestoredOutput(found.outputPayload);
           setCompletedKey(
-            makeRunKey(parsedText, parsedMode, parsedStrength, parsedFast),
+            makeRunKey(parsedText, parsedMode, parsedStrength, fastMode),
           );
           setCompletedOrigin("history");
         },
       )
       .catch(() => {});
-  }, [itemIdParam, reset]);
+  }, [itemIdParam, fastMode, reset]);
 
   const prevStreaming = useRef(false);
   useEffect(() => {
     if (prevStreaming.current && !isStreaming && output && !error) {
+      if (isRefusalOutput(output)) {
+        setModalMessage(output.trim());
+        setSubmittedText("");
+        reset();
+        prevStreaming.current = isStreaming;
+        return;
+      }
+
       const snap = lastRunRef.current ?? {
         text: submittedText,
         mode,
@@ -167,7 +193,10 @@ export function ParaphraseStreamPanel({
 
       void saveWorkspaceHistory({
         itemType: "PARAPHRASE",
-        title: `[${snap.strengthLevel}단계] ${snap.text.slice(0, 24)}...`,
+        title:
+          snap.text.trim().length > 28
+            ? `${snap.text.trim().slice(0, 28)}...`
+            : snap.text.trim(),
         inputPayload: JSON.stringify(snap),
         outputPayload: output,
         modelUsed: meta?.model,
@@ -184,6 +213,7 @@ export function ParaphraseStreamPanel({
     strengthLevel,
     fastMode,
     meta,
+    reset,
   ]);
 
   const diffSummary = useMemo(() => {
@@ -193,6 +223,13 @@ export function ParaphraseStreamPanel({
 
   const handleSubmit = () => {
     if (!text.trim() || isStreaming || isLocked) return;
+
+    const invalidReason = getInvalidInputMessage(text);
+    if (invalidReason) {
+      setModalMessage(invalidReason);
+      return;
+    }
+
     const payload: ParaphrasePayload = {
       text,
       mode,
@@ -202,7 +239,15 @@ export function ParaphraseStreamPanel({
     lastRunRef.current = payload;
     setRestoredOutput("");
     setSubmittedText(text);
+    setCopied(false);
     void start(payload, accessToken, { "X-Plan-Tier": tier }, onQuotaUpdated);
+  };
+
+  const handleCopy = async () => {
+    if (!activeOutput) return;
+    await navigator.clipboard.writeText(activeOutput);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1800);
   };
 
   const currentStep = STRENGTH_STEPS[strengthLevel - 1];
@@ -225,46 +270,6 @@ export function ParaphraseStreamPanel({
               {m.label}
             </button>
           ))}
-        </div>
-
-        <div className="flex items-center gap-2 text-sm text-slate-700">
-          <label className="flex cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={fastMode}
-              onChange={(e) => setFastMode(e.target.checked)}
-            />
-            <span>경량 모델 (Haiku 5.5)</span>
-          </label>
-
-          <div className="group relative inline-flex items-center">
-            <button
-              type="button"
-              aria-label="모델 차이 안내"
-              className="flex h-4 w-4 items-center justify-center rounded-full border border-slate-300 text-[11px] font-bold text-slate-500 hover:border-blue-500 hover:text-blue-600"
-            >
-              ?
-            </button>
-            <div className="pointer-events-none invisible absolute right-0 top-6 z-20 w-72 rounded-lg border border-slate-200 bg-slate-900 p-3 text-xs leading-relaxed text-slate-100 opacity-0 shadow-lg transition group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100">
-              <div className="font-semibold text-white">
-                주력 vs 경량 모델 차이
-              </div>
-              <p className="mt-1.5 text-slate-300">
-                <strong className="text-blue-300">
-                  해제 · 주력 (Sonnet 5.5):
-                </strong>{" "}
-                정교한 한국어 학술 문체와 3~5단계 고강도 구조 재구성에
-                최적화되어 있습니다.
-              </p>
-              <p className="mt-1.5 text-slate-300">
-                <strong className="text-emerald-300">
-                  체크 · 경량 (Haiku 5.5):
-                </strong>{" "}
-                응답 속도가 훨씬 빠르고 API 원가가 약 20배 저렴해 1~2단계
-                맞춤법·유창성 교정에 적합합니다.
-              </p>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -307,9 +312,13 @@ export function ParaphraseStreamPanel({
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
-            placeholder="패러프레이징할 문장을 입력하세요..."
-            className="min-h-[260px] w-full rounded-lg border border-slate-300 p-4 text-sm leading-relaxed focus:border-blue-500 focus:outline-none"
+            placeholder="패러프레이징할 문장을 입력하세요."
+            className="min-h-[260px] w-full resize-none rounded-lg border border-slate-300 p-4 text-sm leading-relaxed focus:border-blue-500 focus:outline-none"
           />
+          <div className="flex justify-end text-xs text-slate-500">
+            {text.replace(/\s/g, "").length.toLocaleString()}자 /{" "}
+            {text.length.toLocaleString()}자(공백포함)
+          </div>
         </div>
 
         <div className="space-y-1.5">
@@ -391,10 +400,10 @@ export function ParaphraseStreamPanel({
           {activeOutput && !isStreaming && (
             <button
               type="button"
-              onClick={() => void navigator.clipboard.writeText(activeOutput)}
+              onClick={() => void handleCopy()}
               className="rounded-md border border-slate-300 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
             >
-              결과 복사
+              {copied ? "복사됨" : "결과 복사"}
             </button>
           )}
           {isStreaming ? (
@@ -421,6 +430,43 @@ export function ParaphraseStreamPanel({
           )}
         </div>
       </div>
+
+      {modalMessage && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/45 px-4 backdrop-blur-[1px]"
+          onClick={() => setModalMessage(null)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-amber-100 text-sm font-bold text-amber-700">
+                !
+              </span>
+              <h3 className="text-base font-bold text-slate-900">
+                입력을 확인해 주세요
+              </h3>
+            </div>
+
+            <p className="mt-3 whitespace-pre-line text-sm leading-relaxed text-slate-600">
+              {modalMessage}
+            </p>
+
+            <div className="mt-5 flex justify-end">
+              <button
+                type="button"
+                onClick={() => setModalMessage(null)}
+                className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
+              >
+                확인
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
