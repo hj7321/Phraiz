@@ -4,7 +4,7 @@
 
 [🌐 Phraiz 웹사이트 바로가기](https://www.phraiz.com/)
 
-[docs/images/main-page.jpg](https://www.phraiz.com/)
+<a href="https://www.phraiz.com/"><img src="docs/images/main-page.jpg" alt="Phraiz 메인 페이지" width="100%" /></a>
 
 기존 팀 프로젝트([SSU-IT-Contest/FE](https://github.com/SSU-IT-Contest/FE), [SSU-IT-Contest/BE](https://github.com/SSU-IT-Contest/BE))를 1인 개발로 전면 고도화하여, 단일 OpenAI 동기 호출 구조에서 **기능별 멀티 LLM 라우팅·실시간 SSE 스트리밍·통합 워크스페이스·과금 가드·비용 관측성**을 갖춘 실무형 AI 서비스로 리빌드했습니다.
 
