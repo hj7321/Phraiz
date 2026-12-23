@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAiStream } from "@/hooks/useAiStream";
 import { computeWordDiff } from "@/lib/wordDiff";
 import type { PlanTier } from "@/components/ai/QuotaStatusBar";
-import { saveWorkspaceHistory } from "@/lib/workspaceApi";
+
+type AiMeta = NonNullable<ReturnType<typeof useAiStream>["meta"]>;
 
 type ParaphraseMode =
   | "standard"
@@ -22,13 +23,30 @@ interface ParaphrasePayload {
   fastMode: boolean;
 }
 
+interface CachedParaphraseResult {
+  output: string;
+  meta: AiMeta | null;
+  targetText: string;
+  targetRange: { start: number; end: number } | null;
+  strengthLevel: number;
+}
+
 const MODES: { id: ParaphraseMode; label: string }[] = [
   { id: "standard", label: "표준" },
-  { id: "academic", label: "학술적" },
+  { id: "academic", label: "학술" },
   { id: "fluency", label: "유창성" },
   { id: "creative", label: "창의적" },
   { id: "experimental", label: "실험적" },
 ];
+
+function makeCacheKey(
+  text: string,
+  mode: ParaphraseMode,
+  strengthLevel: number,
+  fastMode: boolean,
+) {
+  return `${text.trim()}|${mode}|${strengthLevel}|${fastMode}`;
+}
 
 export function CenterEditorPane({
   content,
@@ -58,41 +76,35 @@ export function CenterEditorPane({
   const [strengthLevel, setStrengthLevel] = useState(3);
   const [previewMode, setPreviewMode] = useState(false);
 
-  const lastRunRef = useRef<ParaphrasePayload | null>(null);
+  const [cachedOutput, setCachedOutput] = useState("");
+  const [cachedMeta, setCachedMeta] = useState<AiMeta | null>(null);
+  const cachedRunsRef = useRef(new Map<string, CachedParaphraseResult>());
+  const lastRunKeyRef = useRef<string | null>(null);
 
   const { output, isStreaming, error, meta, start, stop, reset } =
     useAiStream<ParaphrasePayload>("/api/v2/ai/paraphrase/stream");
 
-  const prevStreaming = useRef(false);
-  useEffect(() => {
-    if (prevStreaming.current && !isStreaming && output && !error) {
-      const snap = lastRunRef.current ?? {
-        text: targetText,
-        mode,
+  const activeOutput = output || cachedOutput;
+  const activeMeta = meta ?? cachedMeta;
+
+  // 스트리밍 완료 시 결과를 캐시에 저장
+  if (!isStreaming && output && !error && lastRunKeyRef.current) {
+    const key = lastRunKeyRef.current;
+    if (!cachedRunsRef.current.has(key)) {
+      cachedRunsRef.current.set(key, {
+        output,
+        meta,
+        targetText,
+        targetRange,
         strengthLevel,
-        fastMode: tier === "FREE",
-      };
-      if (snap.text.trim()) {
-        void saveWorkspaceHistory({
-          itemType: "PARAPHRASE",
-          title:
-            snap.text.trim().length > 28
-              ? `${snap.text.trim().slice(0, 28)}...`
-              : snap.text.trim(),
-          inputPayload: JSON.stringify(snap),
-          outputPayload: output,
-          modelUsed: meta?.model,
-          tokensUsed: meta?.usage?.total_tokens,
-        });
-      }
+      });
     }
-    prevStreaming.current = isStreaming;
-  }, [isStreaming, output, error, targetText, mode, strengthLevel, tier, meta]);
+  }
 
   const diffSummary = useMemo(() => {
-    if (!targetText || !output || isStreaming) return null;
-    return computeWordDiff(targetText, output);
-  }, [targetText, output, isStreaming]);
+    if (!targetText || !activeOutput || isStreaming) return null;
+    return computeWordDiff(targetText, activeOutput);
+  }, [targetText, activeOutput, isStreaming]);
 
   const handleSelectCapture = () => {
     const el = editorRef.current;
@@ -117,35 +129,65 @@ export function CenterEditorPane({
     const textToRun = hasSelection ? selectedText : content;
     if (!textToRun.trim()) return;
 
-    const payload: ParaphrasePayload = {
-      text: textToRun,
-      mode,
-      strengthLevel,
-      fastMode: tier === "FREE",
-    };
-    lastRunRef.current = payload;
+    const fastMode = tier === "FREE";
+    const key = makeCacheKey(textToRun, mode, strengthLevel, fastMode);
+    const cached = cachedRunsRef.current.get(key);
 
+    if (cached) {
+      reset();
+      setTargetRange(
+        hasSelection ? selectionRange : { start: 0, end: content.length },
+      );
+      setTargetText(cached.targetText);
+      setCachedOutput(cached.output);
+      setCachedMeta(cached.meta);
+      return;
+    }
+
+    setCachedOutput("");
+    setCachedMeta(null);
+    lastRunKeyRef.current = key;
     setTargetRange(
       hasSelection ? selectionRange : { start: 0, end: content.length },
     );
     setTargetText(textToRun);
 
-    void start(payload, undefined, { "X-Plan-Tier": tier }, onQuotaUpdated);
+    void start(
+      {
+        text: textToRun,
+        mode,
+        strengthLevel,
+        fastMode,
+      },
+      undefined,
+      { "X-Plan-Tier": tier },
+      onQuotaUpdated,
+    );
+  };
+
+  const handleCloseSuggestion = () => {
+    setCachedOutput("");
+    setCachedMeta(null);
+    setTargetRange(null);
+    setTargetText("");
+    reset();
   };
 
   const handleApplyReplacement = () => {
-    if (!output) return;
+    if (!activeOutput) return;
     if (targetRange) {
       const updated =
         content.slice(0, targetRange.start) +
-        output +
+        activeOutput +
         content.slice(targetRange.end);
       onChangeContent(updated);
     } else {
-      onChangeContent(output);
+      onChangeContent(activeOutput);
     }
     setSelectionRange(null);
     setSelectedText("");
+    setCachedOutput("");
+    setCachedMeta(null);
     setTargetRange(null);
     setTargetText("");
     reset();
@@ -241,8 +283,8 @@ export function CenterEditorPane({
           </div>
         </div>
 
-        {/* 인라인 Diff 결과 & 본문 교체 카드 */}
-        {(output || isStreaming || error) && (
+        {/* 인라인 Diff 결과 & 본문 교체 카드 (최대 높이 제한으로 아래 원본 에디터 보존) */}
+        {(activeOutput || isStreaming || error) && (
           <div className="mt-3 rounded-lg border border-blue-200 bg-white p-3 text-xs">
             <div className="mb-1.5 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -254,14 +296,15 @@ export function CenterEditorPane({
                     어절 변경률 {diffSummary.changeRatio}%
                   </span>
                 )}
-                {meta && (
+                {activeMeta && (
                   <span className="text-[11px] text-slate-400">
-                    {meta.model} · {(meta.latencyMs / 1000).toFixed(1)}s
+                    {activeMeta.model} ·{" "}
+                    {(activeMeta.latencyMs / 1000).toFixed(1)}s
                   </span>
                 )}
               </div>
               <div className="flex gap-1.5">
-                {output && !isStreaming && (
+                {activeOutput && !isStreaming && (
                   <button
                     type="button"
                     onClick={handleApplyReplacement}
@@ -272,11 +315,7 @@ export function CenterEditorPane({
                 )}
                 <button
                   type="button"
-                  onClick={() => {
-                    setTargetRange(null);
-                    setTargetText("");
-                    reset();
-                  }}
+                  onClick={handleCloseSuggestion}
                   className="rounded border border-slate-200 px-2 py-1 text-[11px] text-slate-500 hover:bg-slate-50"
                 >
                   닫기
@@ -284,45 +323,45 @@ export function CenterEditorPane({
               </div>
             </div>
 
-            {error ? (
-              <p className="text-red-600">{error}</p>
-            ) : diffSummary ? (
-              <div className="leading-relaxed whitespace-pre-wrap text-slate-900">
-                {diffSummary.tokens.map((tok, idx) =>
-                  tok.type === "removed" ? (
-                    <span
-                      key={idx}
-                      className="bg-red-100 text-red-700 line-through decoration-red-400"
-                    >
-                      {tok.value}
-                    </span>
-                  ) : tok.type === "added" ? (
-                    <span
-                      key={idx}
-                      className="bg-emerald-100 font-medium text-emerald-900"
-                    >
-                      {tok.value}
-                    </span>
-                  ) : (
-                    <span key={idx}>{tok.value}</span>
-                  ),
-                )}
-              </div>
-            ) : (
-              <div className="leading-relaxed whitespace-pre-wrap text-slate-800">
-                {output || "생성 중..."}
-              </div>
-            )}
+            <div className="max-h-[260px] overflow-y-auto pr-1">
+              {error ? (
+                <p className="text-red-600">{error}</p>
+              ) : diffSummary ? (
+                <div className="leading-relaxed whitespace-pre-wrap text-slate-900">
+                  {diffSummary.tokens.map((tok, idx) =>
+                    tok.type === "removed" ? (
+                      <span
+                        key={idx}
+                        className="bg-red-100 text-red-700 line-through decoration-red-400"
+                      >
+                        {tok.value}
+                      </span>
+                    ) : tok.type === "added" ? (
+                      <span
+                        key={idx}
+                        className="bg-emerald-100 font-medium text-emerald-900"
+                      >
+                        {tok.value}
+                      </span>
+                    ) : (
+                      <span key={idx}>{tok.value}</span>
+                    ),
+                  )}
+                </div>
+              ) : (
+                <div className="leading-relaxed whitespace-pre-wrap text-slate-800">
+                  {activeOutput || "생성 중..."}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>
 
       {/* 본문 에디터 또는 미리보기 */}
-      <div
-        className={`flex-1 min-h-0 ${previewMode ? "overflow-y-auto p-4" : "overflow-hidden"}`}
-      >
+      <div className="min-h-[360px] max-h-[560px] flex-1 overflow-y-auto">
         {previewMode ? (
-          <div className="text-sm leading-relaxed text-slate-800">
+          <div className="p-4 text-sm leading-relaxed text-slate-800">
             <ReactMarkdown
               remarkPlugins={[remarkGfm]}
               components={{
@@ -411,7 +450,7 @@ export function CenterEditorPane({
             placeholder={
               "여기에 논문·보고서 초안을 작성하거나 왼쪽 요약 결과·오른쪽 인용문을 삽입해 보세요.\n다듬고 싶은 문장을 마우스로 드래그하면 선택 구간만, 드래그 없이 누르면 전체 내용을 패러프레이징합니다."
             }
-            className="h-full w-full resize-none overflow-y-auto p-4 text-sm leading-7 text-slate-900 focus:outline-none"
+            className="h-full min-h-[360px] w-full resize-none p-4 text-sm leading-7 text-slate-900 focus:outline-none"
           />
         )}
       </div>

@@ -184,25 +184,55 @@ export function HistoryDrawer({
   const [isManagingFolders, setIsManagingFolders] = useState(false);
   const [editingFolderId, setEditingFolderId] = useState<number | null>(null);
   const [editingFolderName, setEditingFolderName] = useState("");
+  const [editingItemId, setEditingItemId] = useState<number | null>(null);
+  const [editingItemTitle, setEditingItemTitle] = useState("");
 
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(
     null,
   );
   const [isDeleting, setIsDeleting] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [loadError, setLoadError] = useState(false);
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (retry = true) => {
+    setIsLoading(true);
+    setLoadError(false);
     try {
       const headers = getWorkspaceHeaders();
       const [fRes, iRes] = await Promise.all([
-        fetch(`${API_BASE}/api/v2/workspace/folders`, { headers }),
-        fetch(`${API_BASE}/api/v2/workspace/items`, { headers }),
+        fetch(`${API_BASE}/api/v2/workspace/folders`, {
+          headers,
+          cache: "no-store",
+        }),
+        fetch(`${API_BASE}/api/v2/workspace/items`, {
+          headers,
+          cache: "no-store",
+        }),
       ]);
-      if (fRes.ok) setFolders((await fRes.json()) as Folder[]);
-      if (iRes.ok) setAllItems((await iRes.json()) as HistoryItem[]);
+
+      if (!fRes.ok || !iRes.ok) {
+        throw new Error("workspace fetch failed");
+      }
+
+      setFolders((await fRes.json()) as Folder[]);
+      setAllItems((await iRes.json()) as HistoryItem[]);
     } catch {
-      // ignore if backend offline
+      if (retry) {
+        window.setTimeout(() => {
+          void loadData(false);
+        }, 700);
+        return;
+      }
+      setLoadError(true);
+    } finally {
+      setIsLoading(false);
     }
   }, []);
+
+  // 첫 진입 시 백그라운드에서 미리 한 번 불러오기
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
   useEffect(() => {
     if (open) {
@@ -234,6 +264,7 @@ export function HistoryDrawer({
       setMoveOpenId(null);
       setIsManagingFolders(false);
       setEditingFolderId(null);
+      setEditingItemId(null);
       setConfirmTarget(null);
     }
   }, [open, loadData]);
@@ -241,7 +272,7 @@ export function HistoryDrawer({
   useEffect(() => {
     const handleWorkspaceChange = () => {
       setFolderId(null);
-      if (open) void loadData();
+      void loadData();
     };
     window.addEventListener(WORKSPACE_CHANGED_EVENT, handleWorkspaceChange);
     return () =>
@@ -249,7 +280,7 @@ export function HistoryDrawer({
         WORKSPACE_CHANGED_EVENT,
         handleWorkspaceChange,
       );
-  }, [open, loadData]);
+  }, [loadData]);
 
   useEffect(() => {
     if (openMenuId === null) return;
@@ -284,6 +315,21 @@ export function HistoryDrawer({
       body: JSON.stringify({ name: trimmed }),
     });
     setEditingFolderId(null);
+    void loadData();
+  };
+
+  const handleRenameItem = async (targetId: number) => {
+    const trimmed = editingItemTitle.trim();
+    if (!trimmed) {
+      setEditingItemId(null);
+      return;
+    }
+    await fetch(`${API_BASE}/api/v2/workspace/items/${targetId}`, {
+      method: "PATCH",
+      headers: getWorkspaceHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ title: trimmed }),
+    });
+    setEditingItemId(null);
     void loadData();
   };
 
@@ -535,7 +581,24 @@ export function HistoryDrawer({
           </div>
 
           <div className="flex-1 space-y-2 overflow-y-auto p-3">
-            {visibleItems.length === 0 ? (
+            {isLoading && allItems.length === 0 ? (
+              <p className="py-10 text-center text-xs text-slate-400">
+                히스토리를 불러오는 중...
+              </p>
+            ) : loadError && allItems.length === 0 ? (
+              <div className="py-10 text-center">
+                <p className="text-xs text-slate-500">
+                  히스토리를 불러오지 못했습니다.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadData()}
+                  className="mt-2 rounded-md border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                >
+                  다시 시도
+                </button>
+              </div>
+            ) : visibleItems.length === 0 ? (
               <p className="py-10 text-center text-xs text-slate-400">
                 저장된 히스토리가 없습니다.
               </p>
@@ -548,8 +611,8 @@ export function HistoryDrawer({
                   item.modelUsed !== "unified-canvas"
                     ? item.title.replace(/^\[\d+단계\]\s*/, "")
                     : item.title;
-                const isCanvasOnCanvasPage =
-                  onSelectItem && item.modelUsed === "unified-canvas";
+                const isCanvasItem = item.modelUsed === "unified-canvas";
+                const isCanvasOnCanvasPage = onSelectItem && isCanvasItem;
                 const isMenuOpen = openMenuId === item.id;
                 const isMoveOpen = moveOpenId === item.id;
 
@@ -601,6 +664,21 @@ export function HistoryDrawer({
 
                         {isMenuOpen && (
                           <div className="absolute right-0 top-7 z-30 w-36 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
+                            {isCanvasItem && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingItemId(item.id);
+                                  setEditingItemTitle(item.title);
+                                  setOpenMenuId(null);
+                                  setMoveOpenId(null);
+                                }}
+                                className="w-full px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-50"
+                              >
+                                제목 수정
+                              </button>
+                            )}
+
                             <button
                               type="button"
                               onClick={() =>
@@ -665,9 +743,47 @@ export function HistoryDrawer({
                         )}
                       </div>
                     </div>
-                    <div className="mt-1.5 text-xs font-bold text-slate-900 line-clamp-1">
-                      {displayTitle}
-                    </div>
+
+                    {editingItemId === item.id ? (
+                      <div
+                        className="mt-1.5 flex items-center gap-1"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <input
+                          type="text"
+                          value={editingItemTitle}
+                          autoFocus
+                          onChange={(e) => setEditingItemTitle(e.target.value)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              void handleRenameItem(item.id);
+                            } else if (e.key === "Escape") {
+                              setEditingItemId(null);
+                            }
+                          }}
+                          className="min-w-0 flex-1 rounded border border-violet-400 bg-white px-2 py-1 text-xs font-semibold text-slate-900 focus:outline-none"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => void handleRenameItem(item.id)}
+                          className="shrink-0 rounded bg-violet-600 px-2 py-1 text-[11px] font-semibold text-white hover:bg-violet-700"
+                        >
+                          저장
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingItemId(null)}
+                          className="shrink-0 rounded px-1.5 py-1 text-[11px] text-slate-500 hover:bg-slate-200"
+                        >
+                          취소
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="mt-1.5 text-xs font-bold text-slate-900 line-clamp-1">
+                        {displayTitle}
+                      </div>
+                    )}
+
                     <p className="mt-1 text-[11px] leading-relaxed text-slate-500 line-clamp-2">
                       {item.outputPayload}
                     </p>

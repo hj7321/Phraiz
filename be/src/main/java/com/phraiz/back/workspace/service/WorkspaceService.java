@@ -46,7 +46,7 @@ public class WorkspaceService {
                 .orElseThrow(() -> new IllegalArgumentException("폴더를 찾을 수 없습니다."));
         folder.rename(newName.trim()); // 엔티티에 setName/rename 메서드가 없다면 생성 필요
         long itemCount = itemRepository.countByMemberIdAndFolderId(memberId, folderId);
-        return new FolderResponse(folder.getId(), folder.getName(), (int) itemCount);
+        return new FolderResponse(folder.getId(), folder.getName(), itemCount, folder.getCreatedAt());
     }
 
     @Transactional
@@ -101,6 +101,19 @@ public class WorkspaceService {
                     .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "이동할 폴더를 찾을 수 없습니다."));
         }
         item.moveToFolder(target);
+        return ItemResponse.from(item);
+    }
+
+    @Transactional
+    public ItemResponse updateItem(String memberId, Long itemId, String title, String outputPayload) {
+        WorkspaceItem item = itemRepository.findByIdAndMemberId(itemId, memberId)
+                .orElseThrow(() -> new IllegalArgumentException("항목을 찾을 수 없습니다."));
+        if (title != null && !title.isBlank()) {
+            item.updateTitle(title.trim()); // 엔티티에 setTitle/updateTitle 메서드 필요
+        }
+        if (outputPayload != null) {
+            item.updateOutputPayload(outputPayload); // 엔티티에 setOutputPayload/updateOutputPayload 메서드 필요
+        }
         return ItemResponse.from(item);
     }
 

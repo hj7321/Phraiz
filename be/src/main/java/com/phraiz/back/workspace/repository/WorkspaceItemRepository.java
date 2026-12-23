@@ -16,5 +16,6 @@ public interface WorkspaceItemRepository extends JpaRepository<WorkspaceItem, Lo
     );
     Optional<WorkspaceItem> findByIdAndMemberId(Long id, String memberId);
     long countByFolderId(Long folderId);
+    long countByMemberIdAndFolderId(String memberId, Long folderId);
     void deleteByFolderId(Long folderId);
 }

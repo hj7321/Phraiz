@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { saveWorkspaceHistory } from "@/lib/workspaceApi";
 
 export interface CitationItem {
   source: string;
@@ -142,18 +141,6 @@ export function RightCitationPane({
       const data = (await res.json()) as CitationItem;
       setLibrary((prev) => [data, ...prev]);
       setUrl("");
-
-      void saveWorkspaceHistory({
-        itemType: "CITATION",
-        title: data.title,
-        inputPayload: JSON.stringify({
-          url: trimmedUrl,
-          style,
-          metadata: data,
-        }),
-        outputPayload: formatCitation(data, style),
-        modelUsed: data.source,
-      });
     } catch (err) {
       setError((err as Error).message || "오류가 발생했습니다.");
     } finally {
@@ -211,7 +198,7 @@ export function RightCitationPane({
         {error && <p className="mt-1.5 text-xs text-red-600">{error}</p>}
       </div>
 
-      <div className="flex-1 space-y-3 overflow-y-auto p-3">
+      <div className="min-h-[220px] max-h-[520px] flex-1 space-y-3 overflow-y-auto p-3">
         {library.length === 0 ? (
           <p className="px-1 py-4 text-xs leading-relaxed text-slate-400">
             논문 URL을 추가하면 여기에 참고문헌이 쌓입니다. 클릭 한 번으로 본문

@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { PhraizAppHeader } from "@/components/layout/PhraizAppHeader";
 import { QuotaStatusBar, type PlanTier } from "@/components/ai/QuotaStatusBar";
@@ -8,6 +8,7 @@ import { LeftPdfSummaryPane } from "@/components/canvas/LeftPdfSummaryPane";
 import { CenterEditorPane } from "@/components/canvas/CenterEditorPane";
 import { RightCitationPane } from "@/components/canvas/RightCitationPane";
 import { getWorkspaceHeaders } from "@/lib/workspaceApi";
+import { WORKSPACE_CHANGED_EVENT } from "@/lib/guestSession";
 
 const API_BASE =
   process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
@@ -18,7 +19,10 @@ function WorkspaceContent() {
   const searchParams = useSearchParams();
   const itemIdParam = searchParams.get("itemId");
 
+  const [activeItemId, setActiveItemId] = useState<number | null>(null);
   const [title, setTitle] = useState("새 학술 초안");
+  const [isEditingTitle, setIsEditingTitle] = useState(false);
+  const [draftTitle, setDraftTitle] = useState("");
   const [content, setContent] = useState("");
   const [tier, setTier] = useState<PlanTier>("PRO");
   const [quotaRefresh, setQuotaRefresh] = useState(0);
@@ -31,8 +35,33 @@ function WorkspaceContent() {
 
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const allowReloadRef = useRef(false);
+  const isHydratingRef = useRef(false);
 
   const hasContent = content.trim().length > 0;
+
+  const handleStartEditTitle = () => {
+    setDraftTitle(title);
+    setIsEditingTitle(true);
+  };
+
+  const handleConfirmEditTitle = async () => {
+    const trimmed = draftTitle.trim() || "새 학술 초안";
+    setTitle(trimmed);
+    setIsEditingTitle(false);
+
+    if (activeItemId) {
+      try {
+        await fetch(`${API_BASE}/api/v2/workspace/items/${activeItemId}`, {
+          method: "PATCH",
+          headers: getWorkspaceHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ title: trimmed }),
+        });
+        window.dispatchEvent(new Event(WORKSPACE_CHANGED_EVENT));
+      } catch {
+        // 네트워크 오류 시 로컬 제목은 유지
+      }
+    }
+  };
 
   // 임시 저장된 초안 복원 (itemId로 히스토리를 여는 경우가 아닐 때)
   useEffect(() => {
@@ -42,6 +71,7 @@ function WorkspaceContent() {
       if (!raw) return;
       const saved = JSON.parse(raw) as { title?: string; content?: string };
       if (typeof saved.content === "string" && saved.content.trim()) {
+        isHydratingRef.current = true;
         if (typeof saved.title === "string" && saved.title.trim()) {
           setTitle(saved.title);
         }
@@ -66,6 +96,8 @@ function WorkspaceContent() {
         ) => {
           const found = items.find((it) => String(it.id) === itemIdParam);
           if (found) {
+            isHydratingRef.current = true;
+            setActiveItemId(found.id);
             setTitle(found.title);
             setContent(found.outputPayload);
           }
@@ -74,7 +106,80 @@ function WorkspaceContent() {
       .catch(() => {});
   }, [itemIdParam]);
 
-  // F5 / Ctrl+R / Cmd+R 새로고침 시 가운데 경고 모달, 브라우저 버튼 이탈 시 기본 확인창
+  const persistCanvasItem = useCallback(
+    async (silent = false) => {
+      if (!content.trim()) return;
+      if (!silent) setSaveMessage(null);
+      try {
+        const cleanTitle = title.trim() || "제목 없는 초안";
+        if (activeItemId !== null) {
+          const res = await fetch(
+            `${API_BASE}/api/v2/workspace/items/${activeItemId}`,
+            {
+              method: "PATCH",
+              headers: getWorkspaceHeaders({
+                "Content-Type": "application/json",
+              }),
+              body: JSON.stringify({
+                title: cleanTitle,
+                outputPayload: content,
+              }),
+            },
+          );
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        } else {
+          const res = await fetch(`${API_BASE}/api/v2/workspace/items`, {
+            method: "POST",
+            headers: getWorkspaceHeaders({
+              "Content-Type": "application/json",
+            }),
+            body: JSON.stringify({
+              itemType: "PARAPHRASE",
+              title: cleanTitle,
+              inputPayload: "Unified Canvas Draft",
+              outputPayload: content,
+              modelUsed: "unified-canvas",
+            }),
+          });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          const created = (await res.json()) as { id?: number };
+          if (typeof created.id === "number") {
+            setActiveItemId(created.id);
+          }
+        }
+        window.localStorage.removeItem(DRAFT_STORAGE_KEY);
+        if (!silent) {
+          setSaveMessage({
+            text: "통합 DB(workspace_items)에 저장되었습니다.",
+          });
+          setTimeout(() => setSaveMessage(null), 2500);
+        }
+      } catch (err) {
+        if (!silent) {
+          setSaveMessage({
+            text: `저장에 실패했습니다 (${(err as Error).message || "네트워크 오류"}).`,
+            isError: true,
+          });
+        }
+      }
+    },
+    [activeItemId, title, content],
+  );
+
+  // 본문/제목 변경 시 통합 캔버스 히스토리 자동 저장 (디바운스)
+  useEffect(() => {
+    if (!content.trim()) return;
+    if (isHydratingRef.current) {
+      isHydratingRef.current = false;
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      void persistCanvasItem(true);
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [content, title, persistCanvasItem]);
+
+  // F5 / Ctrl+R / Cmd+R 새로고침 시 가운데 경고 모달
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!hasContent) return;
@@ -105,7 +210,7 @@ function WorkspaceContent() {
     try {
       window.localStorage.removeItem(DRAFT_STORAGE_KEY);
     } catch {
-      // ignore storage error
+      // ignore
     }
     allowReloadRef.current = true;
     setShowReloadModal(false);
@@ -121,18 +226,29 @@ function WorkspaceContent() {
       setSaveMessage({ text: "현재 작업 내용이 임시 저장되었습니다." });
       setTimeout(() => setSaveMessage(null), 2500);
     } catch {
-      setSaveMessage({
-        text: "임시 저장에 실패했습니다.",
-        isError: true,
-      });
+      setSaveMessage({ text: "임시 저장에 실패했습니다.", isError: true });
     }
     setShowReloadModal(false);
   };
 
   const insertAtCursor = (snippet: string) => {
+    const cleanSnippet = snippet.trim();
+    if (!cleanSnippet) return;
+
+    if (!content.trim()) {
+      setContent(cleanSnippet);
+      requestAnimationFrame(() => {
+        const el = editorRef.current;
+        if (!el) return;
+        el.focus({ preventScroll: true });
+        el.setSelectionRange(cleanSnippet.length, cleanSnippet.length);
+      });
+      return;
+    }
+
     const el = editorRef.current;
     if (!el) {
-      setContent((prev) => prev + snippet);
+      setContent((prev) => `${prev.trimEnd()}\n\n${cleanSnippet}`);
       return;
     }
 
@@ -141,12 +257,18 @@ function WorkspaceContent() {
     const prevScrollTop = el.scrollTop;
     const prevWindowY = window.scrollY;
 
-    const next = content.slice(0, start) + snippet + content.slice(end);
+    const before = content.slice(0, start);
+    const after = content.slice(end);
+    const prefix = before.length === 0 || before.endsWith("\n") ? "" : "\n\n";
+    const suffix = after.length === 0 || after.startsWith("\n") ? "" : "\n\n";
+
+    const next = `${before}${prefix}${cleanSnippet}${suffix}${after}`;
     setContent(next);
 
+    const nextCursor = before.length + prefix.length + cleanSnippet.length;
     requestAnimationFrame(() => {
       el.focus({ preventScroll: true });
-      el.setSelectionRange(start + snippet.length, start + snippet.length);
+      el.setSelectionRange(nextCursor, nextCursor);
       el.scrollTop = prevScrollTop;
       window.scrollTo({
         top: prevWindowY,
@@ -158,41 +280,12 @@ function WorkspaceContent() {
   const appendReference = (fullCitation: string) => {
     setContent((prev) => {
       if (prev.includes(fullCitation)) return prev;
+      if (!prev.trim()) return `## References\n\n- ${fullCitation}`;
       if (prev.includes("## References")) {
-        return `${prev.trimEnd()}\n- ${fullCitation}\n`;
+        return `${prev.trimEnd()}\n- ${fullCitation}`;
       }
-      return `${prev.trimEnd()}\n\n## References\n\n- ${fullCitation}\n`;
+      return `${prev.trimEnd()}\n\n## References\n\n- ${fullCitation}`;
     });
-  };
-
-  const handleSaveToDb = async () => {
-    if (!hasContent) return;
-    setSaveMessage(null);
-    try {
-      const res = await fetch(`${API_BASE}/api/v2/workspace/items`, {
-        method: "POST",
-        headers: getWorkspaceHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({
-          itemType: "PARAPHRASE",
-          title: title.trim() || "제목 없는 초안",
-          inputPayload: "Unified Canvas Draft",
-          outputPayload: content,
-          modelUsed: "unified-canvas",
-        }),
-      });
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        throw new Error(`HTTP ${res.status}${errText ? `: ${errText}` : ""}`);
-      }
-      window.localStorage.removeItem(DRAFT_STORAGE_KEY);
-      setSaveMessage({ text: "통합 DB(workspace_items)에 저장되었습니다." });
-      setTimeout(() => setSaveMessage(null), 2500);
-    } catch (err) {
-      setSaveMessage({
-        text: `저장에 실패했습니다 (${(err as Error).message || "네트워크 오류"}).`,
-        isError: true,
-      });
-    }
   };
 
   const handleNewDraft = () => {
@@ -207,6 +300,7 @@ function WorkspaceContent() {
     } catch {
       // ignore
     }
+    setActiveItemId(null);
     setTitle("새 학술 초안");
     setContent("");
     setSaveMessage(null);
@@ -232,25 +326,81 @@ function WorkspaceContent() {
     <div className="min-h-screen bg-slate-50">
       <PhraizAppHeader
         onLoadHistoryItem={(item) => {
+          isHydratingRef.current = true;
+          setActiveItemId(item.id);
           setTitle(item.title);
           setContent(item.outputPayload);
         }}
       />
 
-      <main className="p-4 md:p-6">
+      <main className="p-4 pb-14 md:p-6 md:pb-20">
         <div className="mx-auto max-w-[1600px] space-y-4">
           <div className="rounded-xl border border-slate-200 bg-white px-5 py-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <span className="rounded-md bg-violet-700 px-2.5 py-1 text-xs font-bold text-white">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="shrink-0 rounded-md bg-violet-700 px-2.5 py-1 text-xs font-bold text-white">
                   Phraiz Canvas
                 </span>
-                <input
-                  type="text"
-                  value={title}
-                  onChange={(e) => setTitle(e.target.value)}
-                  className="border-b border-transparent text-lg font-bold text-slate-900 focus:border-violet-500 focus:outline-none"
-                />
+
+                {isEditingTitle ? (
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={draftTitle}
+                      autoFocus
+                      onChange={(e) => setDraftTitle(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          void handleConfirmEditTitle();
+                        } else if (e.key === "Escape") {
+                          setIsEditingTitle(false);
+                        }
+                      }}
+                      className="w-56 max-w-full rounded-lg border border-violet-400 bg-white px-2.5 py-1 text-sm font-bold text-slate-900 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmEditTitle()}
+                      className="shrink-0 rounded-lg bg-violet-700 px-2.5 py-1 text-xs font-semibold text-white hover:bg-violet-800"
+                    >
+                      수정 완료
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsEditingTitle(false)}
+                      className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    >
+                      취소
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <h1 className="truncate text-base font-bold text-slate-900">
+                      {title}
+                    </h1>
+                    <button
+                      type="button"
+                      title="제목 수정"
+                      aria-label="제목 수정"
+                      onClick={handleStartEditTitle}
+                      className="shrink-0 rounded-md p-1 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                    >
+                      <svg
+                        viewBox="0 0 16 16"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        className="h-3.5 w-3.5"
+                      >
+                        <path
+                          d="M11.5 2.5a1.4 1.4 0 0 1 2 2L5.5 12.5l-3 .75.75-3 8.25-7.75Z"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
@@ -280,7 +430,7 @@ function WorkspaceContent() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void handleSaveToDb()}
+                  onClick={() => void persistCanvasItem(false)}
                   disabled={!hasContent}
                   className="rounded-lg bg-slate-950 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-violet-700 disabled:cursor-not-allowed disabled:opacity-45 disabled:hover:bg-slate-950"
                 >
@@ -296,8 +446,8 @@ function WorkspaceContent() {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:h-[calc(100vh-250px)] lg:grid-cols-12">
-            <div className="min-h-0 lg:col-span-3">
+          <div className="grid grid-cols-1 gap-4 lg:min-h-[calc(100vh-240px)] lg:grid-cols-12 lg:items-stretch">
+            <div className="flex flex-col lg:col-span-3">
               <LeftPdfSummaryPane
                 key={`left-${resetNonce}`}
                 tier={tier}
@@ -306,7 +456,7 @@ function WorkspaceContent() {
               />
             </div>
 
-            <div className="min-h-0 lg:col-span-6">
+            <div className="flex flex-col lg:col-span-6">
               <CenterEditorPane
                 key={`center-${resetNonce}`}
                 content={content}
@@ -317,7 +467,7 @@ function WorkspaceContent() {
               />
             </div>
 
-            <div className="min-h-0 lg:col-span-3">
+            <div className="flex flex-col lg:col-span-3">
               <RightCitationPane
                 key={`right-${resetNonce}`}
                 onInsertInText={insertAtCursor}

@@ -88,6 +88,23 @@ public class WorkspaceController {
         return workspaceService.moveItem(resolveMemberId(principal, headerMemberId), itemId, request.targetFolderId());
     }
 
+    public record UpdateItemRequest(String title, String outputPayload) {}
+
+    @PatchMapping("/items/{itemId}")
+    public ItemResponse updateItem(
+            Principal principal,
+            @RequestHeader(value = "X-Member-Id", required = false) String headerMemberId,
+            @PathVariable Long itemId,
+            @RequestBody UpdateItemRequest request
+    ) {
+        return workspaceService.updateItem(
+                resolveMemberId(principal, headerMemberId),
+                itemId,
+                request.title(),
+                request.outputPayload()
+        );
+    }
+
     @DeleteMapping("/items/{itemId}")
     public void deleteItem(
             Principal principal,

@@ -86,4 +86,12 @@ public class WorkspaceItem {
         this.folder = targetFolder;
         this.updatedAt = LocalDateTime.now();
     }
+
+    public void updateTitle(String title) {
+        this.title = title;
+    }
+    
+    public void updateOutputPayload(String outputPayload) {
+        this.outputPayload = outputPayload;
+    }
 }

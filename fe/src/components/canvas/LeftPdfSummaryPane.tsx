@@ -1,11 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAiStream } from "@/hooks/useAiStream";
 import type { PlanTier } from "@/components/ai/QuotaStatusBar";
-import { saveWorkspaceHistory } from "@/lib/workspaceApi";
 
 type SummaryMode =
   | "bullet"
@@ -22,20 +21,12 @@ interface TextSummaryPayload {
 }
 
 const MODES: { id: SummaryMode; label: string }[] = [
-  { id: "bullet", label: "불릿" },
-  { id: "academic-abstract", label: "초록" },
-  { id: "section", label: "섹션" },
-  { id: "keyword", label: "키워드" },
-  { id: "one-line", label: "한 줄" },
+  { id: "bullet", label: "핵심 불릿" },
+  { id: "academic-abstract", label: "학술 초록" },
+  { id: "section", label: "섹션별 요약" },
+  { id: "keyword", label: "키워드 정리" },
+  { id: "one-line", label: "한 줄 요약" },
 ];
-
-function isSummaryRefusalOutput(output: string): boolean {
-  return (
-    output.includes("요약할 내용이 확인되지 않았습니다") ||
-    output.includes("본문 텍스트를 붙여넣어 주세요") ||
-    output.includes("요약할 수 있는 내용이")
-  );
-}
 
 export function LeftPdfSummaryPane({
   tier,
@@ -60,36 +51,7 @@ export function LeftPdfSummaryPane({
   );
 
   const activeStream = inputType === "pdf" ? pdfStream : textStream;
-  const { output, isStreaming, error, meta, stop } = activeStream;
-
-  const prevStreaming = useRef(false);
-  useEffect(() => {
-    if (prevStreaming.current && !isStreaming && output && !error) {
-      if (!isSummaryRefusalOutput(output)) {
-        if (inputType === "pdf" && file) {
-          void saveWorkspaceHistory({
-            itemType: "SUMMARY",
-            title: file.name,
-            inputPayload: `${file.name} (${mode})`,
-            outputPayload: output,
-            modelUsed: meta?.model ?? "summary-pdf",
-            tokensUsed: meta?.usage?.total_tokens,
-          });
-        } else if (inputType === "text" && rawText.trim()) {
-          const trimmed = rawText.trim();
-          void saveWorkspaceHistory({
-            itemType: "SUMMARY",
-            title: trimmed.length > 40 ? `${trimmed.slice(0, 40)}...` : trimmed,
-            inputPayload: `${trimmed} (${mode})`,
-            outputPayload: output,
-            modelUsed: meta?.model ?? "summary-text",
-            tokensUsed: meta?.usage?.total_tokens,
-          });
-        }
-      }
-    }
-    prevStreaming.current = isStreaming;
-  }, [isStreaming, output, error, inputType, file, rawText, mode, meta]);
+  const { output, isStreaming, error, stop } = activeStream;
 
   const selectPdf = (candidate: File | null) => {
     if (!candidate) return;
@@ -298,7 +260,7 @@ export function LeftPdfSummaryPane({
         {error && <p className="mt-2 text-xs text-red-600">{error}</p>}
       </div>
 
-      <div className="flex-1 overflow-y-auto border-t border-slate-100 p-4 text-xs leading-relaxed text-slate-800">
+      <div className="min-h-[220px] max-h-[420px] flex-1 overflow-y-auto border-t border-slate-100 p-4 text-xs leading-relaxed text-slate-800">
         {!output ? (
           <p className="text-slate-400">
             논문 PDF나 텍스트를 요약한 뒤 &ldquo;에디터로 삽입&rdquo; 버튼으로
@@ -350,7 +312,7 @@ export function LeftPdfSummaryPane({
         <div className="border-t border-slate-200 p-3">
           <button
             type="button"
-            onClick={() => onInsertToEditor(`\n\n${output}\n`)}
+            onClick={() => onInsertToEditor(output.trim())}
             className="w-full rounded-md border border-teal-600 bg-teal-50 py-1.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
           >
             요약 내용 에디터로 삽입 →
