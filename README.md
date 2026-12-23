@@ -2,6 +2,10 @@
 
 > **논문 내용 요약부터 5단계 문체 교정(Diff), DOI 검증 인용까지 하나의 캔버스에서 완성하는 멀티 LLM 기반 학술 글쓰기 플랫폼**
 
+[🌐 Phraiz 웹사이트 바로가기](https://www.phraiz.com/)
+
+[![Phraiz 메인 페이지 — 헤더, 서비스 소개, PDF 요약·문장 교정·인용 생성 미리보기](docs/images/main-page.jpg)](https://www.phraiz.com/)
+
 기존 팀 프로젝트([SSU-IT-Contest/FE](https://github.com/SSU-IT-Contest/FE), [SSU-IT-Contest/BE](https://github.com/SSU-IT-Contest/BE))를 1인 개발로 전면 고도화하여, 단일 OpenAI 동기 호출 구조에서 **기능별 멀티 LLM 라우팅·실시간 SSE 스트리밍·통합 워크스페이스·과금 가드·비용 관측성**을 갖춘 실무형 AI 서비스로 리빌드했습니다.
 
 ---

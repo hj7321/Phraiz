@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <title>Phraiz</title>
+  <defs>
+    <linearGradient id="violet" x2="100%" y2="100%">
+      <stop stop-color="#8b5cf6"/>
+      <stop offset=".5" stop-color="#7c3aed"/>
+      <stop offset="1" stop-color="#6d28d9"/>
+    </linearGradient>
+    <path id="spark" d="
+      M -1.5 -14.8
+      C -1.15 -16.4 1.15 -16.4 1.5 -14.8 Q 3.9 -3.9 14.8 -1.5
+      C 16.4 -1.15 16.4 1.15 14.8 1.5 Q 3.9 3.9 1.5 14.8
+      C 1.15 16.4 -1.15 16.4 -1.5 14.8 Q -3.9 3.9 -14.8 1.5
+      C -16.4 1.15 -16.4 -1.15 -14.8 -1.5 Q -3.9 -3.9 -1.5 -14.8 Z"/>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#violet)"/>
+  <path fill="#fff" transform="translate(15 49) rotate(-45)"
+    d="M 0 -4.5 L 22.5 -3.5 Q 24 -3.4 24 -2 V 2 Q 24 3.4 22.5 3.5 L 0 4.5 A 4.5 4.5 0 0 1 0 -4.5 Z"/>
+  <use href="#spark" fill="#fff" x="41" y="23"/>
+  <use href="#spark" fill="#ddd6fe" transform="translate(18 18) scale(.5625)"/>
+  <use href="#spark" fill="#ddd6fe" transform="translate(46 46) scale(.4375)"/>
+</svg>
