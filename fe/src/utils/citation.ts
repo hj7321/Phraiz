@@ -67,7 +67,7 @@ async function ensureTemplateLoaded(
   const baseUrl =
     typeof window !== "undefined"
       ? window.location.origin
-      : process.env.NEXT_PUBLIC_SITE_URL || "https://ssu-phraiz-fe.vercel.app";
+      : process.env.NEXT_PUBLIC_SITE_URL || "https://phraiz.vercel.app";
 
   const res = await fetch(`${baseUrl}/csl/${key}.csl`);
   if (!res.ok) throw new Error(`❌ ${key}.csl 파일을 불러오지 못했습니다.`);
