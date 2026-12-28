@@ -8,7 +8,7 @@ import TopButton from "@/components/layout/TopButton";
 import ScrollToTop from "@/components/layout/ScrollToTop";
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://www.phraiz.com"),
+  metadataBase: new URL("https://ssu-phraiz-fe.vercel.app"),
   title: { default: "Phraiz", template: "%s | Phraiz" },
   description:
     "문장 변환, 요약, 인용 생성을 지원하는 멀티 LLM 기반 통합 학술 글쓰기 워크스페이스",
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "ko_KR",
-    url: "https://www.phraiz.com/",
+    url: "https://ssu-phraiz-fe.vercel.app/",
     title: "Phraiz",
     description:
       "논문 요약부터 문체 교정, 검증된 인용까지 하나의 캔버스에서 완성하세요.",
