@@ -69,9 +69,6 @@ const useLoginForm = (): LoginFormState & LoginFormActions => {
     // window.location.origin을 사용하여 현재 프론트엔드의 도메인을 가져옴
     const origin = window.location.origin;
     const redirectUrl = encodeURIComponent(`${origin}/login/oauth`);
-    // const redirectUrl = encodeURIComponent(
-    //   `https://www.phraiz.com/login/oauth`
-    // );
 
     // 백엔드의 소셜 로그인 인증 시작 URL
     const socialLoginUrl = `${API_ORIGIN}/oauth2/authorization/${provider}?redirectUrl=${redirectUrl}`;

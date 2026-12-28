@@ -1,8 +1,8 @@
 import { useAuthStore } from "@/stores/auth.store";
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
 
-export const BASE_URL = "https://api.phraiz.com/api";
-export const API_ORIGIN = "https://api.phraiz.com";
+export const API_ORIGIN = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://localhost:8080";
+export const BASE_URL = `${API_ORIGIN}/api`;
 
 // 비인증(공개) 경로
 const PUBLIC_PATHS = [

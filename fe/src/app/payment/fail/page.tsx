@@ -132,7 +132,7 @@ function PaymentFailContent() {
 
       <div className="text-center mt-6 text-sm text-gray-500">
         <p>결제 관련 문의사항이 있으시면 고객센터로 연락해주세요.</p>
-        <p>이메일: support@phraiz.com | 전화: 1588-1234</p>
+        <p>전화: 1588-1234</p>
       </div>
     </div>
   );

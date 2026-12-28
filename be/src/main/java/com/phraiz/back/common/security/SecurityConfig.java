@@ -60,8 +60,7 @@ public class SecurityConfig {
                     List<String> originPatterns = new ArrayList<>(List.of(
                             "http://localhost:3000",
                             "http://localhost:8080",
-                            "https://*.vercel.app",
-                            "https://www.phraiz.com"
+                            "https://*.vercel.app"
                     ));
                     if (extraCorsOrigins != null && !extraCorsOrigins.isBlank()) {
                         Arrays.stream(extraCorsOrigins.split(","))
